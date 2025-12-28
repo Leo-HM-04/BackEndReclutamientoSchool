@@ -20,7 +20,7 @@ urlpatterns = [
     
     # API Endpoints
     path('api/accounts/', include('apps.accounts.urls')),
-    path('api/clients/', include('apps.clients.urls')),
+    path('api/', include('apps.clients.urls')),
     path('api/profiles/', include('apps.profiles.urls')),
     path('api/candidates/', include('apps.candidates.urls')),
     path('api/evaluations/', include('apps.evaluations.urls')),

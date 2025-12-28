@@ -67,22 +67,45 @@ class EvaluationTemplateViewSet(viewsets.ModelViewSet):
         """
         Filtrar plantillas según permisos:
         - Admin: ve todas
-        - Director: ve todas las activas
+        - Director: ve todas las activas (o todas si pasa ?all=true)
         - Supervisor: ve solo las que le fueron asignadas
         """
         queryset = super().get_queryset()
         user = self.request.user
         
+        # Permitir ver todas con parámetro ?all=true
+        show_all = self.request.query_params.get('all', 'false').lower() == 'true'
+        
         if user.role == 'admin':
             return queryset
         elif user.role == 'director':
-            return queryset.filter(is_active=True)
+            if show_all:
+                return queryset  # Mostrar todas
+            return queryset.filter(is_active=True)  # Solo activas por defecto
         else:  # supervisor
-            # Solo plantillas usadas en evaluaciones asignadas a ellos
             return queryset.filter(
                 Q(evaluations__assigned_by=user) |
                 Q(evaluations__reviewed_by=user)
             ).distinct()
+    
+    def get_object(self):
+        """
+        Permitir obtener cualquier plantilla para editar/eliminar
+        (sin aplicar filtros de get_queryset cuando se hace un GET/PUT/PATCH/DELETE por ID)
+        """
+        from django.shortcuts import get_object_or_404
+        
+        queryset = EvaluationTemplate.objects.all()
+        
+        # Aplicar filtro de lookup (pk)
+        lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field
+        filter_kwargs = {self.lookup_field: self.kwargs[lookup_url_kwarg]}
+        obj = get_object_or_404(queryset, **filter_kwargs)
+        
+        # Verificar permisos
+        self.check_object_permissions(self.request, obj)
+        
+        return obj
     
     @action(detail=True, methods=['post'])
     def duplicate(self, request, pk=None):
