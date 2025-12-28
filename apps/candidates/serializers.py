@@ -49,12 +49,18 @@ class CandidateDocumentSerializer(serializers.ModelSerializer):
 class CandidateNoteSerializer(serializers.ModelSerializer):
     """Serializer para notas de candidatos"""
     created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True)
+    candidate_name = serializers.SerializerMethodField()
+    profile_id = serializers.SerializerMethodField()
+    profile_title = serializers.SerializerMethodField()
     
     class Meta:
         model = CandidateNote
         fields = [
             'id',
             'candidate',
+            'candidate_name',
+            'profile_id',
+            'profile_title',
             'note',
             'is_important',
             'created_by',
@@ -62,7 +68,30 @@ class CandidateNoteSerializer(serializers.ModelSerializer):
             'created_at',
         ]
         read_only_fields = ['created_by', 'created_at']
-
+    
+    def get_candidate_name(self, obj):
+        """Obtener nombre completo del candidato"""
+        if obj.candidate:
+            return f"{obj.candidate.first_name} {obj.candidate.last_name}"
+        return None
+    
+    def get_profile_id(self, obj):
+        """Obtener ID del perfil activo del candidato"""
+        from apps.candidates.models import CandidateProfile
+        active_application = CandidateProfile.objects.filter(
+            candidate=obj.candidate,
+            status__in=['applied', 'screening', 'shortlisted', 'interviewing', 'offered', 'accepted']
+        ).first()
+        return active_application.profile.id if active_application else None
+    
+    def get_profile_title(self, obj):
+        """Obtener título del perfil activo del candidato"""
+        from apps.candidates.models import CandidateProfile
+        active_application = CandidateProfile.objects.filter(
+            candidate=obj.candidate,
+            status__in=['applied', 'screening', 'shortlisted', 'interviewing', 'offered', 'accepted']
+        ).first()
+        return active_application.profile.position_title if active_application else None
 
 class CandidateStatusHistorySerializer(serializers.ModelSerializer):
     """Serializer para historial de estados"""
