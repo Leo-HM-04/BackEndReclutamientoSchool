@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nuevo Perfil Creado - PReclutamiento</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #f5f5f5;">
+    
+    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f5f5f5; padding: 40px 20px;">
+        <tr>
+            <td align="center">
+                
+                <!-- Container Principal -->
+                <table width="600" cellpadding="0" cellspacing="0" border="0" style="background-color: #ffffff; max-width: 600px;">
+                    
+                    <!-- Header -->
+                    <tr>
+                        <td style="background-color: #ffffff; padding: 30px 40px; text-align: center; border-bottom: 1px solid #e5e5e5;">
+                            <h1 style="font-size: 32px; font-weight: 700; color: #0052CC; margin: 0;">PReclutamiento</h1>
+                            <p style="font-size: 14px; color: #666666; margin: 5px 0 0 0;">Sistema de Gestión de Reclutamiento</p>
+                        </td>
+                    </tr>
+                    
+                    <!-- Content -->
+                    <tr>
+                        <td style="padding: 40px;">
+                            
+                            <p style="font-size: 16px; color: #333333; margin: 0 0 20px 0;">
+                                Hola <strong style="font-weight: 600; color: #000000;">{{ contact_name }}</strong>,
+                            </p>
+                            
+                            <p style="font-size: 15px; color: #333333; line-height: 1.7; margin: 0 0 20px 0;">
+                                Nos complace informarte que hemos creado exitosamente el perfil de reclutamiento para <strong style="font-weight: 600;">{{ client_name }}</strong>.
+                            </p>
+                            
+                            <!-- Info Box -->
+                            <table width="100%" cellpadding="20" cellspacing="0" border="0" style="background-color: #E8F4FF; border-left: 4px solid #0052CC; margin: 25px 0 0 0;">
+                                <tr>
+                                    <td>
+                                        <h2 style="font-size: 18px; font-weight: 600; color: #0052CC; margin: 0 0 15px 0;">{{ position_title }}</h2>
+                                        
+                                        <table width="100%" cellpadding="5" cellspacing="0" border="0">
+                                            <tr>
+                                                <td style="font-weight: 600; color: #333333; font-size: 14px; width: 40%;">ID del Perfil:</td>
+                                                <td style="color: #555555; font-size: 14px;">#{{ profile_id }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="font-weight: 600; color: #333333; font-size: 14px;">Fecha de Creación:</td>
+                                                <td style="color: #555555; font-size: 14px;">{{ created_date }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="font-weight: 600; color: #333333; font-size: 14px;">Supervisor Asignado:</td>
+                                                <td style="color: #555555; font-size: 14px;">{{ supervisor_name }}</td>
+                                            </tr>
+                                            {% if department %}
+                                            <tr>
+                                                <td style="font-weight: 600; color: #333333; font-size: 14px;">Departamento:</td>
+                                                <td style="color: #555555; font-size: 14px;">{{ department }}</td>
+                                            </tr>
+                                            {% endif %}
+                                            {% if location %}
+                                            <tr>
+                                                <td style="font-weight: 600; color: #333333; font-size: 14px;">Ubicación:</td>
+                                                <td style="color: #555555; font-size: 14px;">{{ location }}</td>
+                                            </tr>
+                                            {% endif %}
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <p style="font-size: 15px; color: #333333; line-height: 1.7; margin: 20px 0;">
+                                Estamos iniciando el proceso de búsqueda de candidatos ideales para esta posición. Nuestro equipo se encargará de:
+                            </p>
+                            
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                                <tr>
+                                    <td style="padding: 0 0 0 20px;">
+                                        <p style="color: #333333; font-size: 15px; line-height: 1.8; margin: 5px 0;">• Publicar la vacante en nuestras plataformas especializadas</p>
+                                        <p style="color: #333333; font-size: 15px; line-height: 1.8; margin: 5px 0;">• Realizar búsqueda activa de candidatos calificados</p>
+                                        <p style="color: #333333; font-size: 15px; line-height: 1.8; margin: 5px 0;">• Evaluar y filtrar aplicaciones mediante inteligencia artificial</p>
+                                        <p style="color: #333333; font-size: 15px; line-height: 1.8; margin: 5px 0;">• Coordinar entrevistas con los mejores candidatos</p>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <p style="font-size: 15px; color: #333333; line-height: 1.7; margin: 20px 0;">
+                                Te mantendremos informado sobre el progreso y te enviaremos actualizaciones periódicas con los candidatos que mejor se ajusten al perfil.
+                            </p>
+                            
+                            <!-- Button -->
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 30px 0;">
+                                <tr>
+                                    <td align="center">
+                                        <a href="{{ profile_url }}" style="display: inline-block; background-color: #0052CC; color: #ffffff; text-decoration: none; padding: 14px 40px; border-radius: 6px; font-size: 16px; font-weight: 600;">Ver Detalles del Perfil</a>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <!-- Alert Box -->
+                            <table width="100%" cellpadding="15" cellspacing="0" border="0" style="background-color: #FFF8E1; border-left: 4px solid #FFC107; margin: 20px 0 0 0;">
+                                <tr>
+                                    <td>
+                                        <p style="font-size: 14px; color: #333333; margin: 0;">
+                                            <strong style="font-weight: 600;">Próximos Pasos:</strong> Recibirás un resumen semanal con los nuevos candidatos que se postulen o sean identificados para esta posición.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                        </td>
+                    </tr>
+                    
+                    <!-- Footer -->
+                    <tr>
+                        <td style="background-color: #0052CC; padding: 30px 40px; text-align: center;">
+                            <h3 style="font-size: 28px; font-weight: 700; color: #ffffff; margin: 0 0 15px 0;">PReclutamiento</h3>
+                            <p style="font-size: 13px; color: #E0E0E0; margin: 10px 0;">Si tienes alguna pregunta, no dudes en contactarnos.</p>
+                            <p style="font-size: 13px; color: #ffffff; margin: 15px 0;">
+                                <a href="{{ site_url }}" style="color: #ffffff; text-decoration: none; margin: 0 10px;">Portal Web</a>
+                                <span style="color: #ffffff;">•</span>
+                                <a href="mailto:{{ support_email }}" style="color: #ffffff; text-decoration: none; margin: 0 10px;">Soporte</a>
+                            </p>
+                            <p style="font-size: 12px; color: #B3D4FF; margin: 15px 0 0 0;">Copyright © 2025 PReclutamiento. Todos los derechos reservados.</p>
+                        </td>
+                    </tr>
+                    
+                </table>
+                
+                <!-- Disclaimer -->
+                <table width="600" cellpadding="20" cellspacing="0" border="0" style="max-width: 600px;">
+                    <tr>
+                        <td style="text-align: center;">
+                            <p style="font-size: 12px; color: #999999; line-height: 1.5; margin: 0;">
+                                Has recibido este correo porque eres parte del proceso de reclutamiento.<br>
+                                Este es un mensaje automático, por favor no respondas directamente a este correo.
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+                
+            </td>
+        </tr>
+    </table>
+    
+</body>
+</html>

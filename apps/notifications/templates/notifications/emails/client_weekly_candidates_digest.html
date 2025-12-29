@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resumen Semanal de Candidatos - PReclutamiento</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #f5f5f5;">
+    
+    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f5f5f5; padding: 40px 20px;">
+        <tr>
+            <td align="center">
+                
+                <!-- Container Principal -->
+                <table width="600" cellpadding="0" cellspacing="0" border="0" style="background-color: #ffffff; max-width: 600px;">
+                    
+                    <!-- Header -->
+                    <tr>
+                        <td style="background-color: #ffffff; padding: 30px 40px; text-align: center; border-bottom: 1px solid #e5e5e5;">
+                            <h1 style="font-size: 32px; font-weight: 700; color: #0052CC; margin: 0;">PReclutamiento</h1>
+                            <p style="font-size: 14px; color: #666666; margin: 5px 0 0 0;">Sistema de Gestión de Reclutamiento</p>
+                        </td>
+                    </tr>
+                    
+                    <!-- Content -->
+                    <tr>
+                        <td style="padding: 40px;">
+                            
+                            <p style="font-size: 16px; color: #333333; margin: 0 0 20px 0;">
+                                Hola <strong style="font-weight: 600; color: #000000;">{{ contact_name }}</strong>,
+                            </p>
+                            
+                            <p style="font-size: 15px; color: #333333; line-height: 1.7; margin: 0 0 20px 0;">
+                                Durante la semana del <strong style="font-weight: 600;">{{ week_start }}</strong> al <strong style="font-weight: 600;">{{ week_end }}</strong>, hemos agregado <strong style="font-weight: 600;">{{ candidates_count }} nuevo(s) candidato(s)</strong> al perfil de <strong style="font-weight: 600;">{{ position_title }}</strong>.
+                            </p>
+                            
+                            <!-- Alert Info -->
+                            <table width="100%" cellpadding="15" cellspacing="0" border="0" style="background-color: #FFF8E1; border-left: 4px solid #FFC107; margin: 20px 0 0 0;">
+                                <tr>
+                                    <td>
+                                        <p style="font-size: 14px; color: #333333; margin: 0;">
+                                            <strong style="font-weight: 600;">Resumen Rápido:</strong> A continuación encontrarás los candidatos con mejor coincidencia para tu posición.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <!-- Divider -->
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 25px 0 0 0;">
+                                <tr>
+                                    <td style="height: 1px; background-color: #e5e5e5;"></td>
+                                </tr>
+                            </table>
+                            
+                            <!-- Lista de Candidatos -->
+                            {% for candidate in candidates %}
+                            
+                            {% if candidate.match_percentage >= 70 %}
+                            <!-- Candidato con match >= 70% (Verde) -->
+                            <table width="100%" cellpadding="20" cellspacing="0" border="0" style="background-color: #f8f9fa; border-left: 4px solid #28a745; margin: 20px 0 0 0;">
+                                <tr>
+                                    <td>
+                                        <h3 style="color: #333333; margin: 0 0 15px 0; font-size: 18px; font-weight: 600;">{{ candidate.name }}</h3>
+                                        
+                                        <table width="100%" cellpadding="5" cellspacing="0" border="0" style="font-size: 14px;">
+                                            <tr>
+                                                <td style="width: 40%; color: #666666; font-weight: 600;">Posición Actual:</td>
+                                                <td style="color: #333333;">{{ candidate.position }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #666666; font-weight: 600;">Empresa:</td>
+                                                <td style="color: #333333;">{{ candidate.company }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #666666; font-weight: 600;">Experiencia:</td>
+                                                <td style="color: #333333;">{{ candidate.years_experience }} año(s)</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #666666; font-weight: 600;">Educación:</td>
+                                                <td style="color: #333333;">{{ candidate.education_level }}</td>
+                                            </tr>
+                                        </table>
+                                        
+                                        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 15px 0 0 0; padding: 15px 0 0 0; border-top: 1px solid #e0e0e0;">
+                                            <tr>
+                                                <td>
+                                                    <span style="background-color: #d4edda; color: #155724; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 600; margin-right: 10px;">Coincidencia: {{ candidate.match_percentage }}%</span>
+                                                    <span style="background-color: #e7f3ff; color: #0052CC; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 600;">{{ candidate.status_display }}</span>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            {% elif candidate.match_percentage >= 50 %}
+                            <!-- Candidato con match >= 50% (Amarillo) -->
+                            <table width="100%" cellpadding="20" cellspacing="0" border="0" style="background-color: #f8f9fa; border-left: 4px solid #FFC107; margin: 20px 0 0 0;">
+                                <tr>
+                                    <td>
+                                        <h3 style="color: #333333; margin: 0 0 15px 0; font-size: 18px; font-weight: 600;">{{ candidate.name }}</h3>
+                                        
+                                        <table width="100%" cellpadding="5" cellspacing="0" border="0" style="font-size: 14px;">
+                                            <tr>
+                                                <td style="width: 40%; color: #666666; font-weight: 600;">Posición Actual:</td>
+                                                <td style="color: #333333;">{{ candidate.position }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #666666; font-weight: 600;">Empresa:</td>
+                                                <td style="color: #333333;">{{ candidate.company }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #666666; font-weight: 600;">Experiencia:</td>
+                                                <td style="color: #333333;">{{ candidate.years_experience }} año(s)</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #666666; font-weight: 600;">Educación:</td>
+                                                <td style="color: #333333;">{{ candidate.education_level }}</td>
+                                            </tr>
+                                        </table>
+                                        
+                                        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 15px 0 0 0; padding: 15px 0 0 0; border-top: 1px solid #e0e0e0;">
+                                            <tr>
+                                                <td>
+                                                    <span style="background-color: #fff3cd; color: #856404; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 600; margin-right: 10px;">Coincidencia: {{ candidate.match_percentage }}%</span>
+                                                    <span style="background-color: #e7f3ff; color: #0052CC; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 600;">{{ candidate.status_display }}</span>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            {% else %}
+                            <!-- Candidato con match < 50% (Gris) -->
+                            <table width="100%" cellpadding="20" cellspacing="0" border="0" style="background-color: #f8f9fa; border-left: 4px solid #6c757d; margin: 20px 0 0 0;">
+                                <tr>
+                                    <td>
+                                        <h3 style="color: #333333; margin: 0 0 15px 0; font-size: 18px; font-weight: 600;">{{ candidate.name }}</h3>
+                                        
+                                        <table width="100%" cellpadding="5" cellspacing="0" border="0" style="font-size: 14px;">
+                                            <tr>
+                                                <td style="width: 40%; color: #666666; font-weight: 600;">Posición Actual:</td>
+                                                <td style="color: #333333;">{{ candidate.position }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #666666; font-weight: 600;">Empresa:</td>
+                                                <td style="color: #333333;">{{ candidate.company }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #666666; font-weight: 600;">Experiencia:</td>
+                                                <td style="color: #333333;">{{ candidate.years_experience }} año(s)</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #666666; font-weight: 600;">Educación:</td>
+                                                <td style="color: #333333;">{{ candidate.education_level }}</td>
+                                            </tr>
+                                        </table>
+                                        
+                                        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 15px 0 0 0; padding: 15px 0 0 0; border-top: 1px solid #e0e0e0;">
+                                            <tr>
+                                                <td>
+                                                    <span style="background-color: #e2e3e5; color: #383d41; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 600; margin-right: 10px;">Coincidencia: {{ candidate.match_percentage }}%</span>
+                                                    <span style="background-color: #e7f3ff; color: #0052CC; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 600;">{{ candidate.status_display }}</span>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endif %}
+                            
+                            {% endfor %}
+                            
+                            {% if has_more %}
+                            <!-- More Candidates Alert -->
+                            <table width="100%" cellpadding="15" cellspacing="0" border="0" style="background-color: #FFF8E1; border-left: 4px solid #FFC107; margin: 25px 0 0 0;">
+                                <tr>
+                                    <td>
+                                        <p style="font-size: 14px; color: #333333; margin: 0;">
+                                            <strong style="font-weight: 600;">Hay más candidatos disponibles.</strong> Estos son solo algunos candidatos con mejor coincidencia. Revisa el perfil completo para ver todos.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endif %}
+                            
+                            <!-- Button -->
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 30px 0 0 0;">
+                                <tr>
+                                    <td align="center">
+                                        <a href="{{ profile_url }}" style="display: inline-block; background-color: #0052CC; color: #ffffff; text-decoration: none; padding: 14px 40px; border-radius: 6px; font-size: 16px; font-weight: 600;">Ver Todos los Candidatos</a>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <!-- Divider -->
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 25px 0 0 0;">
+                                <tr>
+                                    <td style="height: 1px; background-color: #e5e5e5;"></td>
+                                </tr>
+                            </table>
+                            
+                            <p style="font-size: 13px; color: #666666; text-align: center; line-height: 1.6; margin: 20px 0 0 0;">
+                                Este es un resumen automático que recibes cada semana mientras el perfil esté activo.<br>
+                                Nuestro equipo continúa trabajando para encontrar los mejores candidatos para tu posición.
+                            </p>
+                            
+                        </td>
+                    </tr>
+                    
+                    <!-- Footer -->
+                    <tr>
+                        <td style="background-color: #0052CC; padding: 30px 40px; text-align: center;">
+                            <h3 style="font-size: 28px; font-weight: 700; color: #ffffff; margin: 0 0 15px 0;">PReclutamiento</h3>
+                            <p style="font-size: 13px; color: #E0E0E0; margin: 10px 0;">Si tienes alguna pregunta, no dudes en contactarnos.</p>
+                            <p style="font-size: 13px; color: #ffffff; margin: 15px 0;">
+                                <a href="{{ site_url }}" style="color: #ffffff; text-decoration: none; margin: 0 10px;">Portal Web</a>
+                                <span style="color: #ffffff;">•</span>
+                                <a href="mailto:{{ support_email }}" style="color: #ffffff; text-decoration: none; margin: 0 10px;">Soporte</a>
+                            </p>
+                            <p style="font-size: 12px; color: #B3D4FF; margin: 15px 0 0 0;">Copyright © 2025 PReclutamiento. Todos los derechos reservados.</p>
+                        </td>
+                    </tr>
+                    
+                </table>
+                
+                <!-- Disclaimer -->
+                <table width="600" cellpadding="20" cellspacing="0" border="0" style="max-width: 600px;">
+                    <tr>
+                        <td style="text-align: center;">
+                            <p style="font-size: 12px; color: #999999; line-height: 1.5; margin: 0;">
+                                Has recibido este correo porque eres parte del proceso de reclutamiento.<br>
+                                Este es un mensaje automático, por favor no respondas directamente a este correo.
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+                
+            </td>
+        </tr>
+    </table>
+    
+</body>
+</html>

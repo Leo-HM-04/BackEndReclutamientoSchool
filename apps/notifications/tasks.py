@@ -6,6 +6,9 @@ Maneja el envío de notificaciones en segundo plano
 from celery import shared_task
 from django.utils import timezone
 from datetime import timedelta
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task(bind=True, max_retries=3)
@@ -60,6 +63,209 @@ def send_bulk_notifications_task(template_name, recipient_ids, context=None):
     return result
 
 
+# ═══════════════════════════════════════════════════════════════════
+# TAREAS PARA NOTIFICACIONES A CLIENTES (NUEVAS)
+# ═══════════════════════════════════════════════════════════════════
+
+@shared_task(bind=True, max_retries=3)
+def send_client_email_task(self, template_name, recipient_email, context):
+    """
+    Tarea asíncrona para enviar emails a clientes externos
+    Incluye CCO automático al correo del sistema
+    
+    Args:
+        template_name: nombre de la plantilla
+        recipient_email: email del cliente
+        context: diccionario con variables para renderizar
+    """
+    from .models import NotificationTemplate, EmailLog
+    from django.core.mail import EmailMultiAlternatives
+    from django.conf import settings
+    
+    try:
+        # Obtener plantilla
+        template = NotificationTemplate.objects.get(
+            name=template_name,
+            is_active=True
+        )
+        
+        # Renderizar contenido
+        email_subject = template.render_email_subject(context)
+        email_body_html = template.render_email_body_html(context)
+        email_body_text = template.email_body_text or "Por favor, visualiza este correo en formato HTML."
+        
+        # Email que envía (debe estar en settings)
+        from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@preclutamiento.com')
+        
+        # Email para CCO (Copia Oculta) - El sistema recibe una copia
+        bcc_email = getattr(settings, 'SYSTEM_BCC_EMAIL', from_email)
+        
+        # Preparar email
+        email = EmailMultiAlternatives(
+            subject=email_subject,
+            body=email_body_text,
+            from_email=from_email,
+            to=[recipient_email],
+            bcc=[bcc_email]  # ✅ Copia oculta al sistema
+        )
+        email.attach_alternative(email_body_html, "text/html")
+        
+        # Enviar
+        email.send()
+        
+        # Registrar en log
+        EmailLog.objects.create(
+            recipient=recipient_email,
+            subject=email_subject,
+            body_text=email_body_text,
+            body_html=email_body_html,
+            status='sent',
+            sent_at=timezone.now()
+        )
+        
+        logger.info(f"✅ Email enviado exitosamente a {recipient_email} con CCO a {bcc_email}")
+        return f"Email enviado exitosamente a {recipient_email}"
+        
+    except NotificationTemplate.DoesNotExist:
+        error_msg = f"Plantilla '{template_name}' no encontrada"
+        logger.error(error_msg)
+        EmailLog.objects.create(
+            recipient=recipient_email,
+            subject=f"Error: {template_name}",
+            body_text='',
+            body_html='',
+            status='failed',
+            error_message=error_msg
+        )
+        return error_msg
+        
+    except Exception as exc:
+        error_msg = str(exc)
+        logger.error(f"❌ Error enviando email a {recipient_email}: {error_msg}")
+        
+        # Registrar error
+        EmailLog.objects.create(
+            recipient=recipient_email,
+            subject=email_subject if 'email_subject' in locals() else 'Error',
+            body_text='',
+            body_html='',
+            status='failed',
+            error_message=error_msg
+        )
+        
+        # Reintentar con backoff exponencial
+        raise self.retry(exc=exc, countdown=60 * (2 ** self.request.retries))
+
+
+@shared_task
+def send_weekly_candidates_digest_all_profiles():
+    """
+    Tarea programada que envía resúmenes semanales a TODOS los perfiles activos
+    Se ejecuta cada lunes a las 9:00 AM
+    """
+    from apps.profiles.models import Profile
+    from .client_notifications import ClientNotificationService
+    
+    logger.info("🔄 Iniciando envío de resúmenes semanales de candidatos")
+    
+    # Obtener perfiles activos
+    active_profiles = Profile.objects.filter(
+        status__in=[Profile.STATUS_APPROVED, Profile.STATUS_IN_PROGRESS]
+    ).select_related('client')
+    
+    sent_count = 0
+    total = active_profiles.count()
+    
+    for profile in active_profiles:
+        try:
+            ClientNotificationService.send_weekly_candidates_digest(profile)
+            sent_count += 1
+        except Exception as e:
+            logger.error(f"❌ Error enviando resumen para perfil {profile.id}: {e}")
+            continue
+    
+    logger.info(f"✅ Resúmenes semanales completados: {sent_count}/{total} enviados")
+    return f"Resúmenes semanales enviados: {sent_count}/{total}"
+
+
+@shared_task
+def check_profile_deadlines():
+    """
+    Tarea programada que verifica deadlines próximos y envía recordatorios
+    Se ejecuta diariamente a las 8:00 AM
+    """
+    from apps.profiles.models import Profile
+    from .client_notifications import ClientNotificationService
+    from datetime import timedelta
+    
+    logger.info("🔄 Verificando deadlines de perfiles")
+    
+    # Obtener perfiles con deadline en 3 días
+    deadline_date = timezone.now().date() + timedelta(days=3)
+    profiles_near_deadline = Profile.objects.filter(
+        deadline=deadline_date,
+        status__in=[Profile.STATUS_APPROVED, Profile.STATUS_IN_PROGRESS]
+    ).select_related('client')
+    
+    sent_count = 0
+    total = profiles_near_deadline.count()
+    
+    for profile in profiles_near_deadline:
+        try:
+            ClientNotificationService.notify_deadline_approaching(profile)
+            sent_count += 1
+        except Exception as e:
+            logger.error(f"❌ Error enviando recordatorio para perfil {profile.id}: {e}")
+            continue
+    
+    logger.info(f"✅ Recordatorios de deadline completados: {sent_count}/{total} enviados")
+    return f"Recordatorios de deadline enviados: {sent_count}/{total}"
+
+
+@shared_task
+def send_weekly_general_report_task():
+    """
+    Tarea programada que envía el reporte general semanal
+    Se ejecuta cada lunes a las 9:00 AM
+    """
+    from .client_notifications import ClientNotificationService
+    
+    logger.info("🔄 Generando y enviando reporte general semanal")
+    
+    try:
+        sent_count = ClientNotificationService.send_weekly_general_report()
+        logger.info(f"✅ Reporte general semanal enviado a {sent_count} destinatarios")
+        return f"Reporte general enviado a {sent_count} destinatarios"
+    except Exception as e:
+        logger.error(f"❌ Error en reporte general semanal: {e}")
+        return f"Error: {e}"
+
+
+@shared_task
+def clean_old_email_logs():
+    """
+    Tarea programada para limpiar logs de emails antiguos
+    Elimina logs de más de 90 días
+    Se ejecuta cada domingo a las 2:00 AM
+    """
+    from .models import EmailLog
+    
+    logger.info("🔄 Limpiando logs antiguos de emails")
+    
+    # Eliminar logs de más de 90 días
+    cutoff_date = timezone.now() - timedelta(days=90)
+    deleted = EmailLog.objects.filter(
+        created_at__lt=cutoff_date
+    ).delete()
+    
+    logger.info(f"✅ Logs de emails eliminados: {deleted[0]}")
+    return f"Logs de emails eliminados: {deleted[0]}"
+
+
+# ═══════════════════════════════════════════════════════════════════
+# TAREAS PARA NOTIFICACIONES INTERNAS (EXISTENTES)
+# ═══════════════════════════════════════════════════════════════════
+
 @shared_task
 def send_daily_digest_task():
     """
@@ -76,7 +282,7 @@ def send_daily_digest_task():
         digest_enabled=True,
         email_notifications_enabled=True
     )
-    
+  
     sent_count = 0
     
     for pref in preferences:
@@ -121,7 +327,7 @@ def send_daily_digest_task():
             sent_count += 1
             
         except Exception as e:
-            print(f"Error enviando resumen a {user.email}: {e}")
+            logger.error(f"Error enviando resumen a {user.email}: {e}")
             continue
     
     return f"Resúmenes enviados: {sent_count}"

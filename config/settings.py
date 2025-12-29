@@ -12,14 +12,34 @@ ALLOWED_HOSTS = ['*']
 # Anthropic API Configuration
 ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
 
-# Email Configuration  
-EMAIL_BACKEND = config('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
-EMAIL_HOST = config('EMAIL_HOST', default='smtp.gmail.com')
-EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
-EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
-EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
-EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@sistema.com')
+# ══════════════════════════════════════════════════════════════
+# CONFIGURACIÓN DE EMAIL
+# ══════════════════════════════════════════════════════════════
+
+# Backend de email (usa SMTP para producción)
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+
+# Configuración SMTP (ejemplo con Gmail)
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = 'tu-email@gmail.com'  # ← CAMBIAR
+EMAIL_HOST_PASSWORD = 'tu-contraseña-de-aplicación'  # ← CAMBIAR
+
+# Email por defecto para envío
+DEFAULT_FROM_EMAIL = 'PReclutamiento <noreply@tudominio.com>'  # ← CAMBIAR
+
+# Email para CCO (Copia Oculta) - El sistema recibe copia de cada email
+SYSTEM_BCC_EMAIL = 'tu-email@gmail.com'  # ← CAMBIAR (mismo que EMAIL_HOST_USER)
+
+# ══════════════════════════════════════════════════════════════
+# CONFIGURACIÓN DEL SITIO
+# ══════════════════════════════════════════════════════════════
+
+SITE_NAME = 'PReclutamiento'
+SITE_URL = 'http://localhost:3000'  # ← Cambiar en producción
+SUPPORT_EMAIL = 'soporte@tudominio.com'  # ← CAMBIAR
+
 
 INSTALLED_APPS = [
     'daphne',

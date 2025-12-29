@@ -1,12 +1,19 @@
 """
 Configuración del panel de administración para el sistema de notificaciones
 Permite gestionar notificaciones, plantillas y preferencias desde el admin de Django
+CON SISTEMA HÍBRIDO: Sincronización automática entre DB y filesystem
 """
 
 from django.contrib import admin
 from django.utils.html import format_html
-from django.urls import reverse
+from django.urls import reverse, path
 from django.utils.safestring import mark_safe
+from django.shortcuts import render
+from django.http import HttpResponseRedirect
+from django.contrib import messages
+from django.conf import settings
+import os
+
 from .models import (
     NotificationTemplate,
     Notification,
@@ -14,11 +21,22 @@ from .models import (
     EmailLog
 )
 
+# Directorio donde se guardan las plantillas
+TEMPLATES_DIR = os.path.join(
+    settings.BASE_DIR, 
+    'apps', 
+    'notifications', 
+    'templates', 
+    'notifications', 
+    'emails'
+)
+
 
 @admin.register(NotificationTemplate)
 class NotificationTemplateAdmin(admin.ModelAdmin):
     """
     Administración de plantillas de notificación
+    CON SISTEMA HÍBRIDO: Edita desde Admin o desde archivos .html
     """
     list_display = [
         'name',
@@ -27,6 +45,7 @@ class NotificationTemplateAdmin(admin.ModelAdmin):
         'notification_type_badge',
         'priority_badge',
         'is_active_badge',
+        'file_sync_status',  # ← NUEVO: Estado de sincronización
         'usage_count',
         'created_at'
     ]
@@ -66,7 +85,8 @@ class NotificationTemplateAdmin(admin.ModelAdmin):
                 'email_subject',
                 'email_body_html',
                 'email_body_text'
-            )
+            ),
+            'description': '💡 El contenido HTML se sincronizará automáticamente con el archivo físico'
         }),
         ('Contenido en App', {
             'fields': (
@@ -94,10 +114,19 @@ class NotificationTemplateAdmin(admin.ModelAdmin):
     actions = ['duplicate_templates', 'activate_templates', 'deactivate_templates']
     
     def save_model(self, request, obj, form, change):
-        """Asignar el usuario actual como creador si es nuevo"""
+        """Asignar el usuario actual como creador si es nuevo + mensaje de sincronización"""
         if not change:
             obj.created_by = request.user
+        
         super().save_model(request, obj, form, change)
+        
+        # Mensaje de sincronización para plantillas de email
+        if obj.notification_type == 'email' and obj.name:
+            filename = obj.name if obj.name.endswith('.html') else f"{obj.name}.html"
+            messages.success(
+                request, 
+                f'✅ Plantilla guardada y sincronizada con el archivo: {filename}'
+            )
     
     def category_badge(self, obj):
         """Badge con color para la categoría"""
@@ -158,6 +187,36 @@ class NotificationTemplateAdmin(admin.ModelAdmin):
         return format_html('<span style="color: red;">✗ Inactiva</span>')
     is_active_badge.short_description = 'Estado'
     
+    def file_sync_status(self, obj):
+        """
+        NUEVO: Muestra el estado de sincronización con el archivo físico.
+        """
+        if obj.notification_type != 'email':
+            return format_html('<span style="color: gray;">N/A</span>')
+        
+        if not obj.name:
+            return format_html('<span style="color: orange;">⚠️ Sin nombre</span>')
+        
+        filename = obj.name if obj.name.endswith('.html') else f"{obj.name}.html"
+        filepath = os.path.join(TEMPLATES_DIR, filename)
+        
+        if os.path.exists(filepath):
+            # Verificar si el contenido es el mismo
+            try:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    file_content = f.read()
+                
+                if file_content == (obj.email_body_html or ''):
+                    return format_html('<span style="color: green;">✅ Sincronizado</span>')
+                else:
+                    return format_html('<span style="color: orange;">⚠️ Diferente</span>')
+            except:
+                return format_html('<span style="color: red;">❌ Error al leer</span>')
+        else:
+            return format_html('<span style="color: red;">❌ No existe archivo</span>')
+    
+    file_sync_status.short_description = 'Estado del Archivo'
+    
     def usage_count(self, obj):
         """Total de veces que se ha usado la plantilla"""
         return obj.notifications.count()
@@ -170,6 +229,32 @@ class NotificationTemplateAdmin(admin.ModelAdmin):
             return last.created_at
         return "Nunca"
     last_used.short_description = 'Último uso'
+    
+    def get_urls(self):
+        """
+        NUEVO: Agregar URL personalizada para sincronización de plantillas.
+        """
+        urls = super().get_urls()
+        custom_urls = [
+            path('sync-templates/', self.admin_site.admin_view(self.sync_templates_view), name='notifications_sync_templates'),
+        ]
+        return custom_urls + urls
+    
+    def sync_templates_view(self, request):
+        """
+        NUEVO: Vista para sincronizar todas las plantillas del filesystem a la DB.
+        """
+        if request.method == 'POST':
+            try:
+                from .signals import sync_templates_from_files
+                sync_templates_from_files()
+                messages.success(request, '✅ Plantillas sincronizadas correctamente del filesystem a la DB')
+            except Exception as e:
+                messages.error(request, f'❌ Error al sincronizar: {e}')
+            
+            return HttpResponseRedirect('..')
+        
+        return render(request, 'admin/notifications/sync_templates.html')
     
     def duplicate_templates(self, request, queryset):
         """Acción para duplicar plantillas seleccionadas"""

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reporte Semanal del Sistema - PReclutamiento</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #f5f5f5;">
+    
+    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f5f5f5; padding: 40px 20px;">
+        <tr>
+            <td align="center">
+                
+                <!-- Container Principal -->
+                <table width="600" cellpadding="0" cellspacing="0" border="0" style="background-color: #ffffff; max-width: 600px;">
+                    
+                    <!-- Header -->
+                    <tr>
+                        <td style="background-color: #ffffff; padding: 30px 40px; text-align: center; border-bottom: 1px solid #e5e5e5;">
+                            <h1 style="font-size: 32px; font-weight: 700; color: #0052CC; margin: 0;">PReclutamiento</h1>
+                            <p style="font-size: 14px; color: #666666; margin: 5px 0 0 0;">Sistema de Gestión de Reclutamiento</p>
+                        </td>
+                    </tr>
+                    
+                    <!-- Content -->
+                    <tr>
+                        <td style="padding: 40px;">
+                            
+                            <p style="font-size: 16px; color: #333333; margin: 0 0 20px 0;">
+                                Hola <strong style="font-weight: 600; color: #000000;">{{ user_name }}</strong>,
+                            </p>
+                            
+                            <p style="font-size: 15px; color: #333333; line-height: 1.7; margin: 0 0 20px 0;">
+                                Este es tu resumen semanal con las estadísticas más importantes del sistema de reclutamiento correspondiente al periodo del <strong style="font-weight: 600;">{{ week_start }}</strong> al <strong style="font-weight: 600;">{{ week_end }}</strong>.
+                            </p>
+                            
+                            <!-- Resumen Ejecutivo -->
+                            <table width="100%" cellpadding="25" cellspacing="0" border="0" style="background: linear-gradient(135deg, #E8F4FF 0%, #D1E7FF 100%); border-left: 4px solid #0052CC; margin: 25px 0 0 0;">
+                                <tr>
+                                    <td>
+                                        <h2 style="color: #0052CC; font-size: 20px; font-weight: 600; margin: 0 0 20px 0;">Resumen Ejecutivo</h2>
+                                        
+                                        <table width="100%" cellpadding="12" cellspacing="0" border="0" style="font-size: 14px;">
+                                            <tr style="border-bottom: 1px solid #B3D9FF;">
+                                                <td style="font-weight: 600; color: #0052CC;">Perfiles Totales:</td>
+                                                <td style="text-align: right; color: #0052CC; font-size: 20px; font-weight: 700;">{{ total_profiles }}</td>
+                                            </tr>
+                                            <tr style="border-bottom: 1px solid #B3D9FF;">
+                                                <td style="font-weight: 600; color: #0052CC;">Perfiles Activos:</td>
+                                                <td style="text-align: right; color: #0052CC; font-size: 20px; font-weight: 700;">{{ active_profiles }}</td>
+                                            </tr>
+                                            <tr style="border-bottom: 1px solid #B3D9FF;">
+                                                <td style="font-weight: 600; color: #0052CC;">Candidatos Totales:</td>
+                                                <td style="text-align: right; color: #0052CC; font-size: 20px; font-weight: 700;">{{ total_candidates }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="font-weight: 600; color: #0052CC;">Coincidencia Promedio:</td>
+                                                <td style="text-align: right; color: #0052CC; font-size: 20px; font-weight: 700;">{{ avg_matching }}%</td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <!-- Actividad de la Semana -->
+                            <h3 style="color: #333333; font-size: 18px; font-weight: 600; margin: 30px 0 15px 0;">Actividad de la Semana</h3>
+                            
+                            <table width="100%" cellpadding="20" cellspacing="0" border="0" style="background-color: #f8f9fa; margin: 0;">
+                                <tr>
+                                    <td>
+                                        <table width="100%" cellpadding="10" cellspacing="0" border="0" style="font-size: 14px;">
+                                            <tr style="border-bottom: 1px solid #e0e0e0;">
+                                                <td style="color: #333333; font-weight: 600;">Nuevos Perfiles:</td>
+                                                <td style="text-align: right;">
+                                                    <span style="background-color: #E3F2FD; color: #1565C0; padding: 6px 14px; border-radius: 12px; font-weight: 600;">{{ new_profiles_this_week }}</span>
+                                                </td>
+                                            </tr>
+                                            <tr style="border-bottom: 1px solid #e0e0e0;">
+                                                <td style="color: #333333; font-weight: 600;">Perfiles Completados:</td>
+                                                <td style="text-align: right;">
+                                                    <span style="background-color: #E8F5E9; color: #2E7D32; padding: 6px 14px; border-radius: 12px; font-weight: 600;">{{ completed_this_week }}</span>
+                                                </td>
+                                            </tr>
+                                            <tr style="border-bottom: 1px solid #e0e0e0;">
+                                                <td style="color: #333333; font-weight: 600;">Nuevos Candidatos:</td>
+                                                <td style="text-align: right;">
+                                                    <span style="background-color: #EDE7F6; color: #5E35B1; padding: 6px 14px; border-radius: 12px; font-weight: 600;">{{ new_candidates_this_week }}</span>
+                                                </td>
+                                            </tr>
+                                            <tr style="border-bottom: 1px solid #e0e0e0;">
+                                                <td style="color: #333333; font-weight: 600;">Entrevistas Realizadas:</td>
+                                                <td style="text-align: right;">
+                                                    <span style="background-color: #FFF8E1; color: #F57C00; padding: 6px 14px; border-radius: 12px; font-weight: 600;">{{ interviewed_this_week }}</span>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td style="color: #333333; font-weight: 600;">Contrataciones:</td>
+                                                <td style="text-align: right;">
+                                                    <span style="background-color: #E8F5E9; color: #1B5E20; padding: 6px 14px; border-radius: 12px; font-weight: 600;">{{ hired_this_week }}</span>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <!-- Distribución por Estado -->
+                            <h3 style="color: #333333; font-size: 18px; font-weight: 600; margin: 30px 0 15px 0;">Perfiles por Estado</h3>
+                            
+                            <table width="100%" cellpadding="20" cellspacing="0" border="0" style="background-color: #f8f9fa; margin: 0;">
+                                <tr>
+                                    <td>
+                                        {% for profile_status in profiles_by_status %}
+                                        <table width="100%" cellpadding="12" cellspacing="0" border="0" style="margin: 10px 0 0 0; background-color: #ffffff; border-left: 3px solid #0052CC;">
+                                            <tr>
+                                                <td style="color: #333333; font-weight: 600; font-size: 14px;">{{ profile_status.status }}</td>
+                                                <td style="text-align: right;">
+                                                    <span style="background-color: #e0e0e0; color: #333333; padding: 4px 12px; border-radius: 12px; font-weight: 600; font-size: 14px;">{{ profile_status.count }}</span>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                        {% endfor %}
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <!-- Top 5 Perfiles -->
+                            {% if top_profiles %}
+                            <h3 style="color: #333333; font-size: 18px; font-weight: 600; margin: 30px 0 15px 0;">Top 5 Perfiles Más Activos</h3>
+                            
+                            <table width="100%" cellpadding="20" cellspacing="0" border="0" style="background-color: #FFF8E1; border-left: 4px solid #FFC107; margin: 0;">
+                                <tr>
+                                    <td>
+                                        {% for profile in top_profiles %}
+                                        <table width="100%" cellpadding="15" cellspacing="0" border="0" style="margin: 12px 0 0 0; background-color: #ffffff;">
+                                            <tr>
+                                                <td>
+                                                    <p style="margin: 0 0 8px 0;"><strong style="color: #333333; font-size: 16px;">{{ profile.position_title }}</strong></p>
+                                                    <p style="color: #666666; font-size: 13px; margin: 0 0 10px 0;">{{ profile.client_name }}</p>
+                                                    <p style="margin: 0;">
+                                                        <span style="background-color: #E3F2FD; color: #1565C0; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; margin-right: 8px;">{{ profile.candidates_count }} candidatos</span>
+                                                        <span style="background-color: #e0e0e0; color: #333333; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;">{{ profile.status_display }}</span>
+                                                    </p>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                        {% endfor %}
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endif %}
+                            
+                            <!-- Success Message -->
+                            <table width="100%" cellpadding="15" cellspacing="0" border="0" style="background-color: #E8F5E9; border-left: 4px solid #4CAF50; margin: 30px 0 0 0;">
+                                <tr>
+                                    <td style="text-align: center;">
+                                        <p style="color: #333333; margin: 0; font-size: 15px; font-weight: 600;">Excelente trabajo esta semana</p>
+                                        <p style="color: #555555; margin: 10px 0 0 0; font-size: 14px;">
+                                            El sistema continúa operando de manera eficiente.<br>
+                                            Sigue monitoreando el progreso de los perfiles activos.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <!-- Button -->
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 30px 0 0 0;">
+                                <tr>
+                                    <td align="center">
+                                        <a href="{{ dashboard_url }}" style="display: inline-block; background-color: #0052CC; color: #ffffff; text-decoration: none; padding: 14px 40px; border-radius: 6px; font-size: 16px; font-weight: 600;">Ir al Dashboard</a>
+                                    </td>
+                                </tr>
+                            </table>
+                            
+                            <!-- Divider -->
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 25px 0 0 0;">
+                                <tr>
+                                    <td style="height: 1px; background-color: #e5e5e5;"></td>
+                                </tr>
+                            </table>
+                            
+                            <p style="font-size: 13px; color: #999999; text-align: center; line-height: 1.6; margin: 20px 0 0 0;">
+                                Este reporte se genera automáticamente cada lunes a las 9:00 AM.<br>
+                                Para ver estadísticas en tiempo real, visita el dashboard del sistema.
+                            </p>
+                            
+                        </td>
+                    </tr>
+                    
+                    <!-- Footer -->
+                    <tr>
+                        <td style="background-color: #0052CC; padding: 30px 40px; text-align: center;">
+                            <h3 style="font-size: 28px; font-weight: 700; color: #ffffff; margin: 0 0 15px 0;">PReclutamiento</h3>
+                            <p style="font-size: 13px; color: #E0E0E0; margin: 10px 0;">Si tienes alguna pregunta, no dudes en contactarnos.</p>
+                            <p style="font-size: 13px; color: #ffffff; margin: 15px 0;">
+                                <a href="{{ site_url }}" style="color: #ffffff; text-decoration: none; margin: 0 10px;">Portal Web</a>
+                                <span style="color: #ffffff;">•</span>
+                                <a href="mailto:{{ support_email }}" style="color: #ffffff; text-decoration: none; margin: 0 10px;">Soporte</a>
+                            </p>
+                            <p style="font-size: 12px; color: #B3D4FF; margin: 15px 0 0 0;">Copyright © 2025 PReclutamiento. Todos los derechos reservados.</p>
+                        </td>
+                    </tr>
+                    
+                </table>
+                
+                <!-- Disclaimer -->
+                <table width="600" cellpadding="20" cellspacing="0" border="0" style="max-width: 600px;">
+                    <tr>
+                        <td style="text-align: center;">
+                            <p style="font-size: 12px; color: #999999; line-height: 1.5; margin: 0;">
+                                Has recibido este correo porque eres parte del proceso de reclutamiento.<br>
+                                Este es un mensaje automático, por favor no respondas directamente a este correo.
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+                
+            </td>
+        </tr>
+    </table>
+    
+</body>
+</html>

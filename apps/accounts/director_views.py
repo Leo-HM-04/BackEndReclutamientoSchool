@@ -1808,15 +1808,18 @@ def candidate_full_report(request, candidate_id):
     for evaluation in evaluations:
         evaluations_data.append({
             'id': evaluation.id,
-            'profile': {
-                'id': evaluation.profile.id,
-                'title': evaluation.profile.position_title,
-            },
             'template': evaluation.template.title if evaluation.template else None,
-            'evaluator': evaluation.evaluator.get_full_name() if evaluation.evaluator else None,
-            'score': evaluation.overall_score,
+            'template_category': evaluation.template.get_category_display() if evaluation.template else None,
+            'assigned_by': evaluation.assigned_by.get_full_name() if evaluation.assigned_by else None,
+            'reviewed_by': evaluation.reviewed_by.get_full_name() if evaluation.reviewed_by else None,
             'status': evaluation.status,
+            'status_display': evaluation.get_status_display(),
+            'final_score': float(evaluation.final_score) if evaluation.final_score else None,
+            'passed': evaluation.passed,
+            'assigned_at': evaluation.assigned_at.isoformat() if evaluation.assigned_at else None,
+            'started_at': evaluation.started_at.isoformat() if evaluation.started_at else None,
             'completed_at': evaluation.completed_at.isoformat() if evaluation.completed_at else None,
+            'reviewed_at': evaluation.reviewed_at.isoformat() if evaluation.reviewed_at else None,
         })
     
     # ============================================
