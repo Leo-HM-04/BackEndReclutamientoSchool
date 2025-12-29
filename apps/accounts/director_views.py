@@ -1900,12 +1900,15 @@ def client_full_report(request, client_id):
         'contact_name': client.contact_name,
         'contact_email': client.contact_email,
         'contact_phone': client.contact_phone,
-        'address': client.address,
-        'city': client.city,
-        'state': client.state,
-        'postal_code': client.postal_code,
+        'contact_position': client.contact_position,
+        'address_street': client.address_street,  # ✅ CORRECTO
+        'address_city': client.address_city,      # ✅ CORRECTO
+        'address_state': client.address_state,    # ✅ CORRECTO
+        'address_zip': client.address_zip,        # ✅ CORRECTO
+        'address_country': client.address_country,  # ✅ CORRECTO
+        'rfc': client.rfc,
         'notes': client.notes,
-        'created_at': client.created_at.isoformat(),
+        'is_active': client.is_active,
     }
     
     # ============================================
