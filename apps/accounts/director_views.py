@@ -1302,6 +1302,13 @@ def profile_report(request, profile_id):
     # ============================================
     # DATOS BÁSICOS DEL PERFIL
     # ============================================
+    # Determinar work_mode basado en is_remote e is_hybrid
+    work_mode = 'presencial'
+    if profile.is_remote:
+        work_mode = 'remoto'
+    elif profile.is_hybrid:
+        work_mode = 'hibrido'
+    
     profile_data = {
         'id': profile.id,
         'position_title': profile.position_title,
@@ -1312,22 +1319,26 @@ def profile_report(request, profile_id):
         'location': {
             'city': profile.location_city,
             'state': profile.location_state,
-            'work_mode': profile.work_mode,
+            'work_mode': work_mode,  # ✅ CALCULADO
+            'is_remote': profile.is_remote,
+            'is_hybrid': profile.is_hybrid,
         },
         'salary': {
-            'min': profile.salary_min,
-            'max': profile.salary_max,
+            'min': float(profile.salary_min) if profile.salary_min else 0,
+            'max': float(profile.salary_max) if profile.salary_max else 0,
             'currency': profile.salary_currency,
             'period': profile.salary_period,
+            'range': profile.salary_range,  # Usa la property del modelo
         },
-        'experience_required': profile.experience_required,
+        'experience_required': profile.years_experience,  # ✅ CAMPO CORRECTO
         'education_level': profile.education_level,
-        'description': profile.job_description,
-        'requirements': profile.requirements,
+        'description': profile.position_description,  # ✅ CAMPO CORRECTO
+        'requirements': profile.additional_requirements,  # ✅ CAMPO CORRECTO
         'benefits': profile.benefits,
+        'department': profile.department,
+        'number_of_positions': profile.number_of_positions,
         'created_at': profile.created_at.isoformat(),
         'updated_at': profile.updated_at.isoformat(),
-        'completed_at': profile.completed_at.isoformat() if profile.completed_at else None,
     }
     
     # ============================================
@@ -1470,30 +1481,32 @@ def profile_candidates_report(request, profile_id):
         ).count()
         
         # Contar evaluaciones del candidato para este perfil
+        # Contar evaluaciones del candidato
         evaluations_count = CandidateEvaluation.objects.filter(
-            candidate=candidate,
-            profile=profile
+            candidate=candidate
         ).count()
         
         candidates_data.append({
             'application_id': app.id,
             'candidate_id': candidate.id,
-            'full_name': candidate.full_name,
+            'full_name': f"{candidate.first_name} {candidate.last_name}",  # ✅ CORREGIDO
+            'first_name': candidate.first_name,
+            'last_name': candidate.last_name,
             'email': candidate.email,
-            'phone': candidate.phone,
+            'phone': candidate.phone or '',
             'location': f"{candidate.city}, {candidate.state}",
-            'current_position': candidate.current_position,
-            'current_company': candidate.current_company,
+            'current_position': candidate.current_position or '',
+            'current_company': candidate.current_company or '',
             'years_of_experience': candidate.years_of_experience,
             'education_level': candidate.education_level,
             'status': app.status,
             'status_display': app.get_status_display(),
-            'match_percentage': app.match_percentage,
-            'overall_rating': app.overall_rating,
+            'match_percentage': float(app.match_percentage) if app.match_percentage else None,
+            'overall_rating': float(app.overall_rating) if app.overall_rating else None,
             'applied_at': app.applied_at.isoformat(),
             'interview_date': app.interview_date.isoformat() if app.interview_date else None,
             'offer_date': app.offer_date.isoformat() if app.offer_date else None,
-            'rejection_reason': app.rejection_reason,
+            'rejection_reason': app.rejection_reason or '',
             'documents_count': documents_count,
             'evaluations_count': evaluations_count,
         })
@@ -1712,7 +1725,7 @@ def candidate_full_report(request, candidate_id):
         'full_name': candidate.full_name,
         'email': candidate.email,
         'phone': candidate.phone,
-        'secondary_phone': candidate.secondary_phone,
+        'secondary_phone': candidate.alternative_phone, 
         'location': {
             'city': candidate.city,
             'state': candidate.state,
@@ -1731,7 +1744,8 @@ def candidate_full_report(request, candidate_id):
             'max': candidate.salary_expectation_max,
             'currency': candidate.salary_currency,
         },
-        'availability': candidate.availability,
+        'available_from': candidate.available_from.isoformat() if candidate.available_from else None,
+        'notice_period_days': candidate.notice_period_days,
         'linkedin_url': candidate.linkedin_url,
         'portfolio_url': candidate.portfolio_url,
         'github_url': candidate.github_url,
@@ -1788,7 +1802,7 @@ def candidate_full_report(request, candidate_id):
     # ============================================
     evaluations = CandidateEvaluation.objects.filter(
         candidate=candidate
-    ).select_related('profile', 'template', 'evaluator').order_by('-completed_at')
+    ).select_related('template', 'assigned_by', 'reviewed_by').order_by('-started_at')  # ✅ CORRECTO
     
     evaluations_data = []
     for evaluation in evaluations:
