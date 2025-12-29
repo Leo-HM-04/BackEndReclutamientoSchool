@@ -93,6 +93,7 @@ class ClientNotificationService:
                 ('approved', 'in_progress'),
                 ('in_progress', 'completed'),
                 ('in_progress', 'on_hold'),
+                ('candidates_found', 'in_evaluation'),  # ← AGREGAR ESTA LÍNEA
             ]
             
             if (old_status, new_status) not in significant_changes:
@@ -108,6 +109,7 @@ class ClientNotificationService:
                 ('approved', 'in_progress'): 'Hemos iniciado activamente la búsqueda y evaluación de candidatos.',
                 ('in_progress', 'completed'): '¡Excelente noticia! Hemos completado el proceso de reclutamiento.',
                 ('in_progress', 'on_hold'): 'El proceso ha sido pausado temporalmente según lo solicitado.',
+                ('candidates_found', 'in_evaluation'): 'Hemos encontrado candidatos y estamos iniciando el proceso de evaluación.',  # ← AGREGAR
             }
             
             context = {

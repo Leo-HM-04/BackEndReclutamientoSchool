@@ -143,19 +143,29 @@ class NotificationTemplate(models.Model):
     
     def render_email_subject(self, context):
         """Renderiza el asunto del email con el contexto dado"""
-        return self.email_subject.format(**context)
-    
+        from django.template import Context, Template
+        template = Template(self.email_subject)
+        return template.render(Context(context))
+
     def render_email_body_html(self, context):
         """Renderiza el cuerpo HTML del email con el contexto dado"""
-        return self.email_body_html.format(**context)
-    
+        from django.template import Context, Template
+        template = Template(self.email_body_html)
+        return template.render(Context(context))
+
     def render_email_body_text(self, context):
         """Renderiza el cuerpo de texto plano con el contexto dado"""
-        return self.email_body_text.format(**context)
-    
+        from django.template import Context, Template
+        template = Template(self.email_body_text or '')
+        return template.render(Context(context))
+
     def render_in_app_message(self, context):
         """Renderiza el mensaje de la notificación en app con el contexto dado"""
-        return self.in_app_message.format(**context)
+        from django.template import Context, Template
+        template = Template(self.in_app_message)
+        return template.render(Context(context))
+    
+    
 
 
 class Notification(models.Model):

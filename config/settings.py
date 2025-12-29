@@ -20,17 +20,17 @@ ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 
 # Configuración SMTP (ejemplo con Gmail)
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
+EMAIL_HOST = 'smtp.hostinger.com'
+EMAIL_PORT = 465
 EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'tu-email@gmail.com'  # ← CAMBIAR
-EMAIL_HOST_PASSWORD = 'tu-contraseña-de-aplicación'  # ← CAMBIAR
+EMAIL_HOST_USER = 'automatizaciones@bechapra.com.mx'  # ← CAMBIAR
+EMAIL_HOST_PASSWORD = 'mA5^+:VK@4'  # ← CAMBIAR
 
 # Email por defecto para envío
-DEFAULT_FROM_EMAIL = 'PReclutamiento <noreply@tudominio.com>'  # ← CAMBIAR
+DEFAULT_FROM_EMAIL = 'Automatizaciones <automatizaciones@bechapra.com.mx>'  # ← CAMBIAR
 
 # Email para CCO (Copia Oculta) - El sistema recibe copia de cada email
-SYSTEM_BCC_EMAIL = 'tu-email@gmail.com'  # ← CAMBIAR (mismo que EMAIL_HOST_USER)
+SYSTEM_BCC_EMAIL = 'automatizaciones@bechapra.com.mx'  # ← CAMBIAR (mismo que EMAIL_HOST_USER)
 
 # ══════════════════════════════════════════════════════════════
 # CONFIGURACIÓN DEL SITIO
