@@ -1,0 +1,43 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}Sincronizar Plantillas de Email{% endblock %}
+
+{% block content %}
+<div style="max-width: 800px; margin: 40px auto; padding: 20px;">
+    <h1>🔄 Sincronizar Plantillas de Email</h1>
+    
+    <div style="background: #e8f4ff; border-left: 4px solid #0052CC; padding: 20px; margin: 30px 0;">
+        <h2 style="margin-top: 0;">¿Qué hace esta acción?</h2>
+        <p>Esta herramienta sincroniza las plantillas de email entre el <strong>filesystem</strong> (archivos .html) y la <strong>base de datos</strong>.</p>
+        
+        <ul>
+            <li>✅ Lee todos los archivos .html del directorio de plantillas</li>
+            <li>✅ Crea o actualiza los registros en la base de datos</li>
+            <li>✅ Mantiene ambos lugares sincronizados</li>
+        </ul>
+    </div>
+    
+    <div style="background: #fff8e1; border-left: 4px solid #FFC107; padding: 20px; margin: 30px 0;">
+        <h3 style="margin-top: 0;">⚠️ Información</h3>
+        <p>Esta acción sincroniza del <strong>filesystem → base de datos</strong>.</p>
+        <p>Si has editado plantillas en el admin, no necesitas hacer esto (la sincronización es automática).</p>
+        <p>Usa esta herramienta solo si has editado archivos .html directamente.</p>
+    </div>
+    
+    <form method="post" style="margin: 30px 0;">
+        {% csrf_token %}
+        <button type="submit" style="background: #0052CC; color: white; border: none; padding: 15px 30px; font-size: 16px; cursor: pointer; border-radius: 5px;">
+            🔄 Sincronizar Plantillas
+        </button>
+        <a href=".." style="margin-left: 20px; text-decoration: none; color: #666;">Cancelar</a>
+    </form>
+    
+    <div style="background: #f8f9fa; padding: 15px; margin: 30px 0; border-radius: 5px;">
+        <h4 style="margin-top: 0;">📁 Directorio de plantillas:</h4>
+        <code style="background: white; padding: 5px 10px; display: block;">
+            apps/notifications/templates/notifications/emails/
+        </code>
+    </div>
+</div>
+{% endblock %}
