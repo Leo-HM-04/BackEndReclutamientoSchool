@@ -16,18 +16,15 @@ ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
 # CONFIGURACIÓN DE EMAIL
 # ══════════════════════════════════════════════════════════════
 
-# Backend de email (usa SMTP para producción)
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-
-# Configuración SMTP (ejemplo con Gmail)
-EMAIL_HOST = 'smtp.hostinger.com'
-EMAIL_PORT = 465
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'automatizaciones@bechapra.com.mx'  # ← CAMBIAR
-EMAIL_HOST_PASSWORD = 'mA5^+:VK@4'  # ← CAMBIAR
-
-# Email por defecto para envío
-DEFAULT_FROM_EMAIL = 'Automatizaciones <automatizaciones@bechapra.com.mx>'  # ← CAMBIAR
+# Leer de variables de entorno
+EMAIL_HOST = config('EMAIL_HOST', default='smtp.hostinger.com')
+EMAIL_PORT = config('EMAIL_PORT', default=465, cast=int)
+EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=False, cast=bool)
+EMAIL_USE_SSL = config('EMAIL_USE_SSL', default=True, cast=bool)  # ← AGREGAR
+EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='automatizaciones@bechapra.com.mx')
+EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='mA5^+:VK@4')
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='Automatizaciones <automatizaciones@bechapra.com.mx>')
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend' 
 
 # Email para CCO (Copia Oculta) - El sistema recibe copia de cada email
 SYSTEM_BCC_EMAIL = 'automatizaciones@bechapra.com.mx'  # ← CAMBIAR (mismo que EMAIL_HOST_USER)
