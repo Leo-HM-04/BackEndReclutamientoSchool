@@ -88,12 +88,30 @@ class ClientNotificationService:
         """
         try:
             # Solo notificar en cambios significativos
+            # Cambios que notifican al cliente
             significant_changes = [
+                # Aprobación inicial
                 ('pending', 'approved'),
+                ('draft', 'pending'),
+                
+                # Inicio del proceso
                 ('approved', 'in_progress'),
+                
+                # Progreso del reclutamiento
+                ('in_progress', 'candidates_found'),
+                ('candidates_found', 'in_evaluation'),
+                ('in_evaluation', 'in_interview'),
+                ('in_interview', 'finalists'),
+                
+                # Finalización
+                ('finalists', 'completed'),
                 ('in_progress', 'completed'),
-                ('in_progress', 'on_hold'),
-                ('candidates_found', 'in_evaluation'),  # ← AGREGAR ESTA LÍNEA
+                ('in_interview', 'completed'),
+                
+                # Cancelación
+                ('in_progress', 'cancelled'),
+                ('in_evaluation', 'cancelled'),
+                ('in_interview', 'cancelled'),
             ]
             
             if (old_status, new_status) not in significant_changes:
@@ -105,11 +123,26 @@ class ClientNotificationService:
             
             # Mensajes personalizados según el cambio de estado
             status_messages = {
-                ('pending', 'approved'): 'Tu perfil ha sido aprobado y está listo para comenzar la búsqueda de candidatos.',
-                ('approved', 'in_progress'): 'Hemos iniciado activamente la búsqueda y evaluación de candidatos.',
-                ('in_progress', 'completed'): '¡Excelente noticia! Hemos completado el proceso de reclutamiento.',
-                ('in_progress', 'on_hold'): 'El proceso ha sido pausado temporalmente según lo solicitado.',
-                ('candidates_found', 'in_evaluation'): 'Hemos encontrado candidatos y estamos iniciando el proceso de evaluación.',  # ← AGREGAR
+                # Inicio
+                ('draft', 'pending'): 'Tu perfil ha sido enviado para revisión.',
+                ('pending', 'approved'): 'Tu perfil ha sido aprobado y está listo para iniciar.',
+                ('approved', 'in_progress'): 'Hemos iniciado la búsqueda activa de candidatos.',
+                
+                # Progreso
+                ('in_progress', 'candidates_found'): '¡Buenas noticias! Hemos encontrado candidatos para tu posición.',
+                ('candidates_found', 'in_evaluation'): 'Estamos evaluando los candidatos encontrados.',
+                ('in_evaluation', 'in_interview'): 'Hemos iniciado el proceso de entrevistas.',
+                ('in_interview', 'finalists'): 'Hemos seleccionado a los finalistas para tu consideración.',
+                
+                # Finalización
+                ('finalists', 'completed'): '¡Excelente! Hemos completado exitosamente el proceso.',
+                ('in_progress', 'completed'): 'El proceso de reclutamiento ha sido completado.',
+                ('in_interview', 'completed'): 'El proceso de entrevistas y selección ha finalizado.',
+                
+                # Cancelación
+                ('in_progress', 'cancelled'): 'El proceso ha sido cancelado según lo solicitado.',
+                ('in_evaluation', 'cancelled'): 'La evaluación de candidatos ha sido cancelada.',
+                ('in_interview', 'cancelled'): 'El proceso de entrevistas ha sido cancelado.',
             }
             
             context = {
@@ -174,7 +207,7 @@ class ClientNotificationService:
                     'match_percentage': cp.match_percentage or 0,
                     'years_experience': cp.candidate.years_of_experience or 0,
                     'status_display': cp.get_status_display(),
-                    'education_level': cp.candidate.get_education_level_display() if cp.candidate.education_level else 'No especificado',
+                    'education_level': cp.candidate.education_level or 'No especificado',
                 })
             
             context = {
@@ -327,17 +360,17 @@ class ClientNotificationService:
             
             # Top 5 perfiles más activos (más candidatos esta semana)
             top_profiles = Profile.objects.filter(
-                candidate_profiles__applied_at__gte=week_start
+                profile_candidates__applied_at__gte=week_start
             ).annotate(
-                candidates_count=Count('candidate_profiles')
-            ).order_by('-candidates_count')[:5]
-            
+                weekly_candidates=Count('profile_candidates')  # ✅ NUEVO NOMBRE
+            ).order_by('-weekly_candidates')[:5]
+
             top_profiles_data = []
             for profile in top_profiles:
                 top_profiles_data.append({
                     'position_title': profile.position_title,
                     'client_name': profile.client.company_name,
-                    'candidates_count': profile.candidates_count,
+                    'candidates_count': profile.weekly_candidates,  # ✅ Usa el valor anotado
                     'status_display': profile.get_status_display(),
                 })
             
