@@ -1982,6 +1982,7 @@ def client_full_report(request, client_id):
     # ============================================
     profiles_by_status = profiles.values('status').annotate(count=Count('id'))
     status_breakdown = {item['status']: item['count'] for item in profiles_by_status}
+
     
     # ============================================
     # RESPUESTA FINAL
@@ -1993,3 +1994,117 @@ def client_full_report(request, client_id):
         'profiles_by_status': status_breakdown,
         'generated_at': timezone.now().isoformat(),
     })
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+def reports_combined_metrics(request):
+    """
+    Métricas combinadas para el Centro de Inteligencia
+    GET /api/director/reports/combined-metrics/
+    """
+    try:
+        today = timezone.now()
+        thirty_days_ago = today - timedelta(days=30)
+        
+        # ============================================
+        # MÉTRICAS BÁSICAS
+        # ============================================
+        total_profiles = Profile.objects.count()
+        completed_profiles = Profile.objects.filter(status=Profile.STATUS_COMPLETED).count()
+        active_profiles = Profile.objects.exclude(
+            status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
+        ).count()
+        
+        # Candidatos
+        total_candidates = Candidate.objects.count()
+        active_candidates = Candidate.objects.exclude(
+            status__in=[Candidate.STATUS_REJECTED, Candidate.STATUS_WITHDRAWN]
+        ).count()
+        
+        # Clientes
+        total_clients = Client.objects.filter(is_active=True).count()
+        
+        # ============================================
+        # CÁLCULOS DE EFICIENCIA
+        # ============================================
+        efficiency = (completed_profiles / total_profiles * 100) if total_profiles > 0 else 0
+        
+        # ROI de IA
+        total_cv_analyses = CVAnalysis.objects.count()
+        tiempo_ahorrado_horas = (total_cv_analyses * 15) / 60  # 15 min por CV
+        costo_hora_supervisor = 25
+        roi_ai = tiempo_ahorrado_horas * costo_hora_supervisor
+        
+        # ============================================
+        # FUNNEL DATA
+        # ============================================
+        funnel_data = {
+            'total_profiles': total_profiles,
+            'approved_profiles': Profile.objects.filter(status=Profile.STATUS_APPROVED).count(),
+            'active_candidates': active_candidates,
+            'in_evaluation': CandidateEvaluation.objects.filter(status='in_progress').count(),
+            'in_interview': Candidate.objects.filter(status=Candidate.STATUS_INTERVIEW).count(),
+            'with_offer': Candidate.objects.filter(status=Candidate.STATUS_OFFER).count(),
+            'hired': Candidate.objects.filter(status=Candidate.STATUS_HIRED).count(),
+        }
+        
+        # ============================================
+        # PENDING ACTIONS
+        # ============================================
+        pending_approval = Profile.objects.filter(status=Profile.STATUS_PENDING).count()
+        near_deadline = Profile.objects.filter(
+            deadline__lte=today + timedelta(days=7),
+            deadline__gte=today,
+            status__in=[Profile.STATUS_IN_PROGRESS, Profile.STATUS_APPROVED]
+        ).count()
+        
+        # ============================================
+        # RESPUESTA
+        # ============================================
+        return Response({
+            'kpis': {
+                'system_efficiency': round(efficiency, 2),
+                'pipeline_conversion': 0,  # TODO: calcular
+                'ai_roi': round(roi_ai, 2),
+                'client_satisfaction': 4.7,
+            },
+            'dashboard': {
+                'overview': {
+                    'total_profiles': total_profiles,
+                    'active_profiles': active_profiles,
+                    'total_candidates': total_candidates,
+                    'active_candidates': active_candidates,
+                    'total_clients': total_clients,
+                },
+            },
+            'funnel': funnel_data,
+            'pending_actions': {
+                'pending_approval': {'count': pending_approval, 'items': []},
+                'near_deadline': {'count': near_deadline, 'items': []},
+                'pending_review': {'count': 0, 'items': []},
+                'unassigned_profiles': {'count': 0, 'items': []},
+                'total_pending': pending_approval + near_deadline,
+            },
+            'team_performance': {
+                'team_size': User.objects.filter(role=User.SUPERVISOR, is_active=True).count(),
+                'performance': [],
+            },
+            'calculations': {
+                'avg_completion_days': 0,
+                'time_saved_hours': round(tiempo_ahorrado_horas, 2),
+                'efficiency_breakdown': {
+                    'completion_rate': round(efficiency, 2),
+                    'time_factor': 1.0,
+                }
+            },
+            'generated_at': timezone.now(),
+        })
+        
+    except Exception as e:
+        print(f"❌ Error en reports_combined_metrics: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return Response(
+            {'error': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )

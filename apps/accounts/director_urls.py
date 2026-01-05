@@ -106,6 +106,13 @@ urlpatterns = [
         director_views.celery_task_groups,
         name='celery-groups'
     ),
+
+    # Métricas combinadas para reportes
+    path(
+        'reports/combined-metrics/',
+        director_views.reports_combined_metrics,
+        name='combined-metrics'
+    ),
 ]
 
 """
