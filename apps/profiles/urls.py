@@ -14,7 +14,7 @@ app_name = 'profiles'
 
 # Crear router
 router = DefaultRouter()
-router.register(r'', views.ProfileViewSet, basename='profile')
+router.register(r'profiles', views.ProfileViewSet, basename='profile')
 router.register(r'history', views.ProfileStatusHistoryViewSet, basename='profile-history')
 router.register(r'documents', views.ProfileDocumentViewSet, basename='profile-document')
 
