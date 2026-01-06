@@ -9,6 +9,8 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django.utils import timezone
 from django.db.models import Count, Q
 from datetime import datetime, timedelta
+from rest_framework.decorators import action
+from apps.accounts.permissions import IsDirectorOrAbove
 
 from .models import Profile, ProfileStatusHistory, ProfileDocument
 from .serializers import (
@@ -435,6 +437,69 @@ class ProfileViewSet(viewsets.ModelViewSet):
         
         serializer = ProfileListSerializer(profiles, many=True)
         return Response(serializer.data)
+    
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, IsDirectorOrAbove])
+    def generate_share_link(self, request, pk=None):
+        """Genera o recupera el token de compartir"""
+        profile = self.get_object()
+        token = profile.generate_share_token()
+        share_url = profile.get_share_url()
+        
+        return Response({
+            'token': token,
+            'share_url': share_url,
+            'profile_id': profile.id,
+            'position_title': profile.position_title,
+            'client_name': profile.client.company_name,
+        }, status=status.HTTP_200_OK)
+    
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, IsDirectorOrAbove])
+    def revoke_share_link(self, request, pk=None):
+        """Revoca el token actual y genera uno nuevo"""
+        profile = self.get_object()
+        new_token = profile.revoke_share_token()
+        share_url = profile.get_share_url()
+        
+        return Response({
+            'message': 'Token revocado exitosamente',
+            'token': new_token,
+            'share_url': share_url,
+            'profile_id': profile.id,
+        }, status=status.HTTP_200_OK)
+    
+    @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated])
+    def progress_summary(self, request, pk=None):
+        """Obtiene un resumen del progreso del perfil"""
+        profile = self.get_object()
+        
+        from apps.candidates.models import CandidateProfile
+        applications = CandidateProfile.objects.filter(profile=profile)
+        
+        status_progress_map = {
+            'draft': 5, 'pending': 10, 'approved': 20, 'in_progress': 40,
+            'candidates_found': 50, 'in_evaluation': 60, 'in_interview': 75,
+            'finalists': 85, 'completed': 100, 'cancelled': 0,
+        }
+        
+        progress_percentage = status_progress_map.get(profile.status, 0)
+        
+        return Response({
+            'profile_id': profile.id,
+            'position_title': profile.position_title,
+            'client_name': profile.client.company_name,
+            'status': profile.status,
+            'status_display': profile.get_status_display(),
+            'progress_percentage': progress_percentage,
+            'total_candidates': applications.count(),
+            'shortlisted': applications.filter(status='shortlisted').count(),
+            'interviewed': applications.filter(
+                status__in=['interviewed', 'interview_scheduled']
+            ).count(),
+            'offered': applications.filter(status='offered').count(),
+            'accepted': applications.filter(status='accepted').count(),
+            'has_share_link': bool(profile.share_token),
+            'share_url': profile.get_share_url() if profile.share_token else None,
+        }, status=status.HTTP_200_OK)
 
 
 class ProfileStatusHistoryViewSet(viewsets.ReadOnlyModelViewSet):

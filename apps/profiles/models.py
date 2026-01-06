@@ -4,6 +4,7 @@ Modelos para la gestión de Perfiles de Reclutamiento
 from django.db import models
 from django.contrib.auth import get_user_model
 from apps.clients.models import Client
+import uuid
 
 User = get_user_model()
 
@@ -267,6 +268,14 @@ class Profile(models.Model):
         blank=True,
         verbose_name='Fecha de Completado'
     )
+    share_token = models.CharField(
+        max_length=255,
+        unique=True,
+        blank=True,
+        null=True,
+        verbose_name='Token de Compartir',
+        help_text='Token único para compartir el avance públicamente'
+    )
     
     class Meta:
         verbose_name = 'Perfil de Reclutamiento'
@@ -303,6 +312,25 @@ class Profile(models.Model):
     def is_urgent(self):
         """Verifica si el perfil es urgente"""
         return self.priority == 'urgent'
+    
+    def generate_share_token(self):
+        """Genera un token único para compartir"""
+        if not self.share_token:
+            self.share_token = str(uuid.uuid4())
+            self.save(update_fields=['share_token'])
+        return self.share_token
+    
+    def get_share_url(self):
+        """Retorna la URL pública para compartir"""
+        from django.conf import settings
+        base_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')
+        return f"{base_url}/public/profile-progress/{self.share_token}"
+    
+    def revoke_share_token(self):
+        """Revoca el token y genera uno nuevo"""
+        self.share_token = str(uuid.uuid4())
+        self.save(update_fields=['share_token'])
+        return self.share_token
 
 
 class ProfileStatusHistory(models.Model):

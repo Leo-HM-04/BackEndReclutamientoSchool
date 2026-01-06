@@ -8,15 +8,22 @@ from .views import (
     ProfileStatusHistoryViewSet,
     ProfileDocumentViewSet,
 )
+from . import views, public_views
 
 app_name = 'profiles'
 
 # Crear router
 router = DefaultRouter()
-router.register(r'profiles', ProfileViewSet, basename='profile')
-router.register(r'profiles/history', ProfileStatusHistoryViewSet, basename='profile-history')
-router.register(r'profiles/documents', ProfileDocumentViewSet, basename='profile-document')
+router.register(r'', views.ProfileViewSet, basename='profile')
+router.register(r'history', views.ProfileStatusHistoryViewSet, basename='profile-history')
+router.register(r'documents', views.ProfileDocumentViewSet, basename='profile-document')
+
+app_name = 'profiles'
 
 urlpatterns = [
     path('', include(router.urls)),
+    # Vista pública sin autenticación
+    path('public/<str:token>/', public_views.PublicProfileProgressView.as_view(), name='public-progress'),
 ]
+
+

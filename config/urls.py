@@ -9,6 +9,7 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
 from apps.accounts.views import CustomTokenObtainPairView
+from django.urls import path, include
 
 urlpatterns = [
     # Admin
@@ -28,6 +29,10 @@ urlpatterns = [
     path('api/documents/', include('apps.documents.urls')),
     path('api/ai-services/', include('apps.ai_services.urls')),
     path('api/director/', include('apps.accounts.director_urls')),
+    # URLs públicas (sin autenticación)
+    path('api/public/profile-progress/<str:token>/', 
+         'apps.profiles.public_views.PublicProfileProgressView.as_view()',
+         name='public-profile-progress'),
 ]
 
 
