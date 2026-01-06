@@ -10,6 +10,7 @@ from rest_framework_simplejwt.views import (
 )
 from apps.accounts.views import CustomTokenObtainPairView
 from django.urls import path, include
+from apps.profiles.public_views import PublicProfileProgressView
 
 urlpatterns = [
     # Admin
@@ -31,8 +32,8 @@ urlpatterns = [
     path('api/director/', include('apps.accounts.director_urls')),
     # URLs públicas (sin autenticación)
     path('api/public/profile-progress/<str:token>/', 
-         'apps.profiles.public_views.PublicProfileProgressView.as_view()',
-         name='public-profile-progress'),
+     PublicProfileProgressView.as_view(),  # ← Vista callable importada
+     name='public-profile-progress'),
 ]
 
 
