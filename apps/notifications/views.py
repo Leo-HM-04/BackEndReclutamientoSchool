@@ -31,7 +31,8 @@ from .serializers import (
     EmailLogListSerializer,
     BulkNotificationSerializer,
     MarkAsReadSerializer,
-    NotificationStatsSerializer
+    NotificationStatsSerializer,
+    EmailTemplateManagementSerializer
 )
 from apps.accounts.permissions import IsAdminUser, IsDirectorOrAbove, IsSupervisorOrAbove
 

@@ -430,6 +430,27 @@ class EmailTemplateManagementSerializer(serializers.ModelSerializer):
                 'automatic': True,
                 'scheduled': True
             },
+            'client_profile_created': {
+                'when': 'Cuando se crea un nuevo perfil de reclutamiento',
+                'frequency': 'Inmediato',
+                'trigger_events': [
+                    'Director crea perfil nuevo',
+                    'Perfil guardado en base de datos',
+                    'Cliente tiene contacto principal'
+                ],
+                'automatic': True
+            },
+            'client_profile_status_changed': {
+                'when': 'Cuando cambia el estado de un perfil de reclutamiento',
+                'frequency': 'Inmediato',
+                'trigger_events': [
+                    'Estado cambia de draft → approved',
+                    'Estado cambia a in_progress',
+                    'Estado cambia a completed',
+                    'Cualquier cambio de estado del perfil'
+                ],
+                'automatic': True
+            },
             'weekly_general_report': {
                 'when': 'Reporte general semanal del sistema',
                 'frequency': 'Semanal (Lunes 8:00 AM)',
@@ -484,6 +505,16 @@ class EmailTemplateManagementSerializer(serializers.ModelSerializer):
                 'primary': 'Cliente (contacto principal)',
                 'cc': [],
                 'description': 'El contacto del cliente recibe recordatorio de fecha límite próxima'
+            },
+            'client_profile_created': {
+                'primary': 'Cliente (contacto principal)',
+                'cc': [],
+                'description': 'El contacto principal del cliente recibe notificación de que su perfil ha sido creado'
+            },
+            'client_profile_status_changed': {
+                'primary': 'Cliente (contacto principal)',
+                'cc': [],
+                'description': 'El contacto del cliente recibe notificación de cambios en el estado del perfil'
             },
             'weekly_general_report': {
                 'primary': 'Director',

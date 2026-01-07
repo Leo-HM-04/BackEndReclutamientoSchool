@@ -9,7 +9,6 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
 from apps.accounts.views import CustomTokenObtainPairView
-from django.urls import path, include
 from apps.profiles.public_views import PublicProfileProgressView
 
 urlpatterns = [
