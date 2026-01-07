@@ -11,6 +11,7 @@ from .models import (
     NotificationPreference,
     EmailLog
 )
+from .models import NotificationTemplate
 
 
 class NotificationTemplateSerializer(serializers.ModelSerializer):
@@ -329,3 +330,254 @@ class NotificationStatsSerializer(serializers.Serializer):
     emails_clicked = serializers.IntegerField()
     email_delivery_rate = serializers.DecimalField(max_digits=5, decimal_places=2)
     email_open_rate = serializers.DecimalField(max_digits=5, decimal_places=2)
+
+
+class EmailTemplateManagementSerializer(serializers.ModelSerializer):
+    """
+    Serializer para el panel de gestión de correos
+    Incluye información completa sobre cuándo y cómo se envían las plantillas
+    """
+    
+    # Información adicional sobre cuándo se envía
+    trigger_info = serializers.SerializerMethodField()
+    recipients_info = serializers.SerializerMethodField()
+    variables_info = serializers.SerializerMethodField()
+    preview_html = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = NotificationTemplate
+        fields = [
+            'id',
+            'name',
+            'title',
+            'description',
+            'category',
+            'notification_type',
+            'email_subject',
+            'email_body_html',
+            'is_active',
+            'priority',
+            'trigger_info',
+            'recipients_info',
+            'variables_info',
+            'preview_html',
+            'created_at',
+            'updated_at'
+        ]
+    
+    def get_trigger_info(self, obj):
+        """
+        Información sobre cuándo se envía este correo
+        """
+        triggers = {
+            'candidate_status_change': {
+                'when': 'Cuando cambia el estado de un candidato',
+                'frequency': 'Inmediato',
+                'trigger_events': [
+                    'Candidato calificado → qualified',
+                    'Candidato en entrevista → interview',
+                    'Candidato contratado → hired',
+                    'Candidato rechazado → rejected'
+                ],
+                'automatic': True
+            },
+            'profile_match_notification': {
+                'when': 'Cuando se encuentra una coincidencia entre candidato y perfil',
+                'frequency': 'Inmediato',
+                'trigger_events': [
+                    'Match score > 70%',
+                    'Análisis de CV completado',
+                    'Candidato asignado a perfil'
+                ],
+                'automatic': True
+            },
+            'evaluation_assigned': {
+                'when': 'Cuando se asigna una evaluación a un candidato',
+                'frequency': 'Inmediato',
+                'trigger_events': [
+                    'Director asigna evaluación',
+                    'Evaluación automática por perfil'
+                ],
+                'automatic': True
+            },
+            'evaluation_reviewed': {
+                'when': 'Cuando se revisa y califica una evaluación',
+                'frequency': 'Inmediato',
+                'trigger_events': [
+                    'Director revisa evaluación',
+                    'Calificación completada',
+                    'Feedback agregado'
+                ],
+                'automatic': True
+            },
+            'client_weekly_candidates_digest': {
+                'when': 'Resumen semanal de candidatos para el cliente',
+                'frequency': 'Semanal (Lunes 9:00 AM)',
+                'trigger_events': [
+                    'Nuevos candidatos agregados en la semana',
+                    'Candidatos con match > 50%'
+                ],
+                'automatic': True,
+                'scheduled': True
+            },
+            'client_deadline_reminder': {
+                'when': 'Recordatorio de fecha límite próxima',
+                'frequency': 'Una vez (3 días antes)',
+                'trigger_events': [
+                    'Fecha límite en 3 días',
+                    'Proceso activo pendiente'
+                ],
+                'automatic': True,
+                'scheduled': True
+            },
+            'weekly_general_report': {
+                'when': 'Reporte general semanal del sistema',
+                'frequency': 'Semanal (Lunes 8:00 AM)',
+                'trigger_events': [
+                    'Resumen de actividades',
+                    'Métricas generales',
+                    'Estadísticas de procesos'
+                ],
+                'automatic': True,
+                'scheduled': True
+            }
+        }
+        
+        return triggers.get(obj.name, {
+            'when': 'No especificado',
+            'frequency': 'Variable',
+            'trigger_events': [],
+            'automatic': False
+        })
+    
+    def get_recipients_info(self, obj):
+        """
+        Información sobre quién recibe este correo
+        """
+        recipients = {
+            'candidate_status_change': {
+                'primary': 'Candidato',
+                'cc': [],
+                'description': 'El candidato cuyo estado cambió recibe notificación del nuevo estado'
+            },
+            'profile_match_notification': {
+                'primary': 'Director/Supervisor',
+                'cc': [],
+                'description': 'El director recibe notificación de nuevos candidatos que coinciden con perfiles activos'
+            },
+            'evaluation_assigned': {
+                'primary': 'Candidato',
+                'cc': [],
+                'description': 'El candidato recibe enlace para realizar la evaluación asignada'
+            },
+            'evaluation_reviewed': {
+                'primary': 'Candidato',
+                'cc': [],
+                'description': 'El candidato recibe los resultados de su evaluación'
+            },
+            'client_weekly_candidates_digest': {
+                'primary': 'Cliente (contacto principal)',
+                'cc': [],
+                'description': 'El contacto principal del cliente recibe resumen de candidatos de la semana'
+            },
+            'client_deadline_reminder': {
+                'primary': 'Cliente (contacto principal)',
+                'cc': [],
+                'description': 'El contacto del cliente recibe recordatorio de fecha límite próxima'
+            },
+            'weekly_general_report': {
+                'primary': 'Director',
+                'cc': ['Supervisores'],
+                'description': 'Directores y supervisores reciben reporte semanal de actividades'
+            }
+        }
+        
+        return recipients.get(obj.name, {
+            'primary': 'No especificado',
+            'cc': [],
+            'description': 'No especificado'
+        })
+    
+    def get_variables_info(self, obj):
+        """
+        Variables disponibles en la plantilla
+        """
+        variables = {
+            'candidate_status_change': [
+                {'name': 'candidate_name', 'description': 'Nombre completo del candidato'},
+                {'name': 'old_status', 'description': 'Estado anterior'},
+                {'name': 'new_status', 'description': 'Nuevo estado'},
+                {'name': 'status_display', 'description': 'Estado en formato legible'},
+                {'name': 'changed_by', 'description': 'Usuario que realizó el cambio'},
+                {'name': 'notes', 'description': 'Notas del cambio'},
+                {'name': 'candidate_url', 'description': 'URL al perfil del candidato'}
+            ],
+            'profile_match_notification': [
+                {'name': 'candidate_name', 'description': 'Nombre del candidato'},
+                {'name': 'profile_title', 'description': 'Título del perfil'},
+                {'name': 'client_name', 'description': 'Nombre del cliente'},
+                {'name': 'match_percentage', 'description': 'Porcentaje de coincidencia'},
+                {'name': 'key_skills', 'description': 'Habilidades clave coincidentes'},
+                {'name': 'profile_url', 'description': 'URL al perfil'},
+                {'name': 'candidate_url', 'description': 'URL al candidato'}
+            ],
+            'evaluation_assigned': [
+                {'name': 'candidate_name', 'description': 'Nombre del candidato'},
+                {'name': 'evaluation_title', 'description': 'Título de la evaluación'},
+                {'name': 'duration_minutes', 'description': 'Duración en minutos'},
+                {'name': 'expires_at', 'description': 'Fecha de expiración'},
+                {'name': 'evaluation_url', 'description': 'URL para realizar la evaluación'},
+                {'name': 'assigned_by', 'description': 'Usuario que asignó'}
+            ],
+            'evaluation_reviewed': [
+                {'name': 'candidate_name', 'description': 'Nombre del candidato'},
+                {'name': 'evaluation_title', 'description': 'Título de la evaluación'},
+                {'name': 'final_score', 'description': 'Calificación final'},
+                {'name': 'passed', 'description': 'Aprobado/No aprobado'},
+                {'name': 'evaluator_comments', 'description': 'Comentarios del evaluador'},
+                {'name': 'reviewer_name', 'description': 'Nombre del revisor'},
+                {'name': 'evaluation_url', 'description': 'URL a resultados'}
+            ],
+            'client_weekly_candidates_digest': [
+                {'name': 'client_name', 'description': 'Nombre del cliente'},
+                {'name': 'contact_name', 'description': 'Nombre del contacto'},
+                {'name': 'position_title', 'description': 'Título de la posición'},
+                {'name': 'candidates_count', 'description': 'Cantidad de candidatos'},
+                {'name': 'candidates', 'description': 'Lista de candidatos con datos'},
+                {'name': 'week_start', 'description': 'Inicio de semana'},
+                {'name': 'week_end', 'description': 'Fin de semana'},
+                {'name': 'profile_url', 'description': 'URL al perfil'}
+            ],
+            'client_deadline_reminder': [
+                {'name': 'client_name', 'description': 'Nombre del cliente'},
+                {'name': 'contact_name', 'description': 'Nombre del contacto'},
+                {'name': 'position_title', 'description': 'Título de la posición'},
+                {'name': 'deadline', 'description': 'Fecha límite'},
+                {'name': 'days_remaining', 'description': 'Días restantes'},
+                {'name': 'total_candidates', 'description': 'Total de candidatos'},
+                {'name': 'interviewed', 'description': 'Candidatos entrevistados'},
+                {'name': 'progress_percentage', 'description': 'Porcentaje de progreso'},
+                {'name': 'supervisor_name', 'description': 'Nombre del supervisor'},
+                {'name': 'profile_url', 'description': 'URL al perfil'}
+            ],
+            'weekly_general_report': [
+                {'name': 'report_date', 'description': 'Fecha del reporte'},
+                {'name': 'week_start', 'description': 'Inicio de semana'},
+                {'name': 'week_end', 'description': 'Fin de semana'},
+                {'name': 'total_candidates', 'description': 'Total candidatos nuevos'},
+                {'name': 'total_evaluations', 'description': 'Evaluaciones realizadas'},
+                {'name': 'total_interviews', 'description': 'Entrevistas realizadas'},
+                {'name': 'active_processes', 'description': 'Procesos activos'},
+                {'name': 'metrics', 'description': 'Métricas generales'}
+            ]
+        }
+        
+        return variables.get(obj.name, [])
+    
+    def get_preview_html(self, obj):
+        """
+        HTML de preview con datos de ejemplo
+        """
+        # Retorna el HTML tal cual está almacenado
+        # El frontend lo renderizará con datos de ejemplo
+        return obj.email_body_html if obj.email_body_html else ''

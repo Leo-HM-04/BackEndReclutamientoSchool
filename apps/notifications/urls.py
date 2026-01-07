@@ -11,6 +11,8 @@ from .views import (
     NotificationPreferenceViewSet,
     EmailLogViewSet
 )
+from rest_framework.routers import DefaultRouter
+from .views import EmailTemplateManagementViewSet
 
 # Crear router para registrar los viewsets
 router = DefaultRouter()

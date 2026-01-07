@@ -11,6 +11,9 @@ from django.utils import timezone
 from django.db.models import Q, Count, Avg
 from django_filters.rest_framework import DjangoFilterBackend
 
+from django.template import Template, Context
+from django.conf import settings
+
 from .models import (
     NotificationTemplate,
     Notification,
@@ -460,3 +463,239 @@ class EmailLogViewSet(viewsets.ReadOnlyModelViewSet):
         return EmailLog.objects.filter(
             notification__recipient=user
         )
+
+class EmailTemplateManagementViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    ViewSet para gestión y visualización de plantillas de correo.
+    Solo lectura - las plantillas se editan desde Django Admin.
+    """
+    queryset = NotificationTemplate.objects.filter(
+        notification_type__in=['email', 'both']
+    ).order_by('category', 'name')
+    serializer_class = EmailTemplateManagementSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def list(self, request, *args, **kwargs):
+        """
+        Listar todas las plantillas de correo con información completa
+        """
+        queryset = self.filter_queryset(self.get_queryset())
+        serializer = self.get_serializer(queryset, many=True)
+        
+        # Organizar por categoría
+        templates_by_category = {}
+        for template_data in serializer.data:
+            category = template_data['category']
+            if category not in templates_by_category:
+                templates_by_category[category] = []
+            templates_by_category[category].append(template_data)
+        
+        return Response({
+            'count': len(serializer.data),
+            'templates': serializer.data,
+            'templates_by_category': templates_by_category,
+            'categories': {
+                'evaluation': 'Evaluaciones',
+                'candidate': 'Candidatos',
+                'profile': 'Perfiles',
+                'system': 'Sistema',
+                'reminder': 'Recordatorios',
+                'alert': 'Alertas'
+            }
+        })
+    
+    @action(detail=True, methods=['post'])
+    def preview(self, request, pk=None):
+        """
+        Generar preview de una plantilla con datos de ejemplo
+        
+        POST /api/notifications/email-templates/{id}/preview/
+        Body (opcional): { "custom_context": {...} }
+        """
+        template = self.get_object()
+        
+        # Datos de ejemplo según el tipo de plantilla
+        sample_contexts = {
+            'candidate_status_change': {
+                'candidate_name': 'Juan Pérez García',
+                'old_status': 'new',
+                'new_status': 'qualified',
+                'status_display': 'Calificado',
+                'changed_by': 'María González',
+                'notes': 'El candidato cumple con todos los requisitos técnicos y mostró excelente actitud durante la entrevista inicial.',
+                'candidate_url': f"{settings.SITE_URL}/candidates/123/",
+                'site_name': 'PReclutamiento',
+                'site_url': settings.SITE_URL,
+                'support_email': settings.DEFAULT_FROM_EMAIL,
+                'year': timezone.now().year
+            },
+            'profile_match_notification': {
+                'candidate_name': 'Ana María López',
+                'profile_title': 'Desarrollador Full Stack Senior',
+                'client_name': 'TechCorp Solutions',
+                'match_percentage': 87,
+                'key_skills': ['Python', 'Django', 'React', 'PostgreSQL', 'Docker'],
+                'profile_url': f"{settings.SITE_URL}/profiles/45/",
+                'candidate_url': f"{settings.SITE_URL}/candidates/67/",
+                'site_name': 'PReclutamiento',
+                'site_url': settings.SITE_URL,
+                'support_email': settings.DEFAULT_FROM_EMAIL,
+                'year': timezone.now().year
+            },
+            'evaluation_assigned': {
+                'candidate_name': 'Carlos Rodríguez',
+                'evaluation_title': 'Evaluación Técnica Python/Django',
+                'duration_minutes': 60,
+                'expires_at': (timezone.now() + timezone.timedelta(days=7)).strftime('%d de %B, %Y'),
+                'evaluation_url': f"{settings.SITE_URL}/evaluations/token/abc123/",
+                'assigned_by': 'Director de RH',
+                'site_name': 'PReclutamiento',
+                'site_url': settings.SITE_URL,
+                'support_email': settings.DEFAULT_FROM_EMAIL,
+                'year': timezone.now().year
+            },
+            'evaluation_reviewed': {
+                'candidate_name': 'Laura Martínez',
+                'evaluation_title': 'Evaluación de Competencias',
+                'final_score': 85.5,
+                'passed': 'Aprobada',
+                'evaluator_comments': 'Excelente comprensión de los conceptos. Respuestas completas y bien fundamentadas.',
+                'reviewer_name': 'Dr. Roberto Sánchez',
+                'evaluation_url': f"{settings.SITE_URL}/evaluations/89/",
+                'site_name': 'PReclutamiento',
+                'site_url': settings.SITE_URL,
+                'support_email': settings.DEFAULT_FROM_EMAIL,
+                'year': timezone.now().year
+            },
+            'client_weekly_candidates_digest': {
+                'client_name': 'Innovatech SA de CV',
+                'contact_name': 'Lic. Patricia Hernández',
+                'position_title': 'Gerente de Proyectos',
+                'candidates_count': 5,
+                'candidates': [
+                    {
+                        'name': 'Jorge Luis Morales',
+                        'position': 'Gerente de Proyectos',
+                        'company': 'TechStart México',
+                        'years_experience': 8,
+                        'education_level': 'Maestría en Administración',
+                        'match_percentage': 92,
+                        'status_display': 'En Revisión'
+                    },
+                    {
+                        'name': 'Diana Fernández',
+                        'position': 'Project Manager Senior',
+                        'company': 'Global Solutions',
+                        'years_experience': 6,
+                        'education_level': 'Licenciatura en Ingeniería',
+                        'match_percentage': 85,
+                        'status_display': 'Preseleccionado'
+                    },
+                    {
+                        'name': 'Ricardo Vega',
+                        'position': 'Coordinador de Proyectos',
+                        'company': 'Consultoría Delta',
+                        'years_experience': 5,
+                        'education_level': 'Licenciatura en Administración',
+                        'match_percentage': 78,
+                        'status_display': 'En Revisión'
+                    }
+                ],
+                'week_start': '01 de enero',
+                'week_end': '05 de enero, 2026',
+                'profile_url': f"{settings.SITE_URL}/profiles/12/",
+                'site_name': 'PReclutamiento',
+                'site_url': settings.SITE_URL,
+                'support_email': settings.DEFAULT_FROM_EMAIL,
+                'year': timezone.now().year
+            },
+            'client_deadline_reminder': {
+                'client_name': 'Corporativo ABC',
+                'contact_name': 'Ing. Fernando Torres',
+                'position_title': 'Director de Tecnología',
+                'deadline': '08 de enero, 2026',
+                'days_remaining': 3,
+                'total_candidates': 12,
+                'interviewed': 8,
+                'progress_percentage': 67,
+                'supervisor_name': 'Lic. Sandra Ruiz',
+                'profile_url': f"{settings.SITE_URL}/profiles/34/",
+                'site_name': 'PReclutamiento',
+                'site_url': settings.SITE_URL,
+                'support_email': settings.DEFAULT_FROM_EMAIL,
+                'year': timezone.now().year
+            },
+            'weekly_general_report': {
+                'report_date': timezone.now().strftime('%d de %B, %Y'),
+                'week_start': '30 de diciembre, 2025',
+                'week_end': '05 de enero, 2026',
+                'total_candidates': 23,
+                'total_evaluations': 15,
+                'total_interviews': 8,
+                'active_processes': 6,
+                'metrics': {
+                    'avg_match_score': 78.5,
+                    'avg_evaluation_score': 82.3,
+                    'hiring_rate': 35
+                },
+                'site_name': 'PReclutamiento',
+                'site_url': settings.SITE_URL,
+                'support_email': settings.DEFAULT_FROM_EMAIL,
+                'year': timezone.now().year
+            }
+        }
+        
+        # Usar contexto personalizado si se proporciona, sino usar el de ejemplo
+        custom_context = request.data.get('custom_context', {})
+        context = sample_contexts.get(
+            template.name,
+            {
+                'site_name': 'PReclutamiento',
+                'site_url': settings.SITE_URL,
+                'support_email': settings.DEFAULT_FROM_EMAIL,
+                'year': timezone.now().year
+            }
+        )
+        context.update(custom_context)
+        
+        try:
+            # Renderizar plantilla
+            django_template = Template(template.email_body_html)
+            rendered_html = django_template.render(Context(context))
+            
+            return Response({
+                'template_id': template.id,
+                'template_name': template.name,
+                'subject': template.email_subject,
+                'rendered_html': rendered_html,
+                'context_used': context
+            })
+        except Exception as e:
+            return Response({
+                'error': f'Error renderizando plantilla: {str(e)}',
+                'template_id': template.id
+            }, status=status.HTTP_400_BAD_REQUEST)
+    
+    @action(detail=False, methods=['get'])
+    def statistics(self, request):
+        """
+        Obtener estadísticas generales de plantillas de correo
+        
+        GET /api/notifications/email-templates/statistics/
+        """
+        total = self.get_queryset().count()
+        active = self.get_queryset().filter(is_active=True).count()
+        inactive = total - active
+        
+        by_category = {}
+        for template in self.get_queryset():
+            category = template.get_category_display()
+            by_category[category] = by_category.get(category, 0) + 1
+        
+        return Response({
+            'total_templates': total,
+            'active_templates': active,
+            'inactive_templates': inactive,
+            'by_category': by_category,
+            'last_updated': self.get_queryset().order_by('-updated_at').first().updated_at if total > 0 else None
+        })
