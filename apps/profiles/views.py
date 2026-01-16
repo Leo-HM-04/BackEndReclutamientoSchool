@@ -285,6 +285,278 @@ class ProfileViewSet(viewsets.ModelViewSet):
         
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def auto_recommend(self, request, pk=None):
+        """
+        Recomendar candidatos automáticamente para un perfil
+        
+        Proceso optimizado:
+        1. Pre-filtra candidatos por criterios básicos (DB)
+        2. Calcula score local para ranking inicial
+        3. Usa IA solo para los top candidatos pre-filtrados
+        4. Retorna los mejores 5 candidatos con análisis
+        
+        Query params:
+        - limit: Número de candidatos a retornar (default: 5, max: 10)
+        - use_ai: Si usar IA para análisis detallado (default: true)
+        """
+        from apps.candidates.models import Candidate, CandidateProfile
+        from apps.ai_services.models import CandidateProfileMatching
+        from apps.ai_services.services import MatchingService
+        from django.db.models import Q, F, Value, IntegerField, Case, When
+        from django.db.models.functions import Coalesce
+        import time
+        
+        profile = self.get_object()
+        limit = min(int(request.query_params.get('limit', 5)), 10)
+        use_ai = request.query_params.get('use_ai', 'true').lower() == 'true'
+        
+        start_time = time.time()
+        
+        # Preparar datos del perfil para matching
+        profile_data = {
+            'position_title': profile.position_title,
+            'position_description': profile.position_description or '',
+            'required_skills': profile.technical_skills or [],
+            'nice_to_have_skills': profile.soft_skills or [],
+            'required_experience_years': profile.years_experience or 0,
+            'education_level': profile.education_level or '',
+            'location_city': profile.location_city or '',
+            'location_state': profile.location_state or '',
+            'is_remote': profile.is_remote,
+            'salary_min': float(profile.salary_min or 0),
+            'salary_max': float(profile.salary_max or 0),
+            'languages_required': profile.languages or [],
+        }
+        
+        # ============================================
+        # PASO 1: Pre-filtrado de candidatos (sin IA)
+        # ============================================
+        
+        # Obtener candidatos que no estén rechazados o retirados
+        candidates = Candidate.objects.filter(
+            ~Q(status__in=['rejected', 'withdrawn', 'hired'])
+        )
+        
+        # Excluir candidatos que ya están aplicando a este perfil
+        existing_applications = CandidateProfile.objects.filter(
+            profile=profile
+        ).values_list('candidate_id', flat=True)
+        
+        candidates = candidates.exclude(id__in=existing_applications)
+        
+        # ============================================
+        # PASO 2: Calcular score local (sin IA)
+        # ============================================
+        
+        scored_candidates = []
+        required_skills_set = set(s.lower() for s in (profile.technical_skills or []))
+        nice_skills_set = set(s.lower() for s in (profile.soft_skills or []))
+        
+        for candidate in candidates[:100]:  # Limitar a 100 candidatos para pre-filtrado
+            score = 0
+            
+            # Puntos por experiencia
+            if candidate.years_of_experience:
+                required_exp = profile.years_experience or 0
+                if candidate.years_of_experience >= required_exp:
+                    score += 25
+                elif candidate.years_of_experience >= required_exp * 0.7:
+                    score += 15
+                elif candidate.years_of_experience >= required_exp * 0.5:
+                    score += 10
+            
+            # Puntos por ubicación
+            if profile.is_remote:
+                score += 15  # Si es remoto, todos califican
+            else:
+                if candidate.city and profile.location_city:
+                    if candidate.city.lower() == profile.location_city.lower():
+                        score += 20
+                    elif candidate.state and profile.location_state:
+                        if candidate.state.lower() == profile.location_state.lower():
+                            score += 10
+            
+            # Puntos por habilidades
+            candidate_skills_set = set(s.lower() for s in (candidate.skills or []))
+            
+            if required_skills_set:
+                matching_required = len(candidate_skills_set & required_skills_set)
+                score += (matching_required / len(required_skills_set)) * 30
+            
+            if nice_skills_set:
+                matching_nice = len(candidate_skills_set & nice_skills_set)
+                score += (matching_nice / max(len(nice_skills_set), 1)) * 10
+            
+            # Puntos por educación
+            education_levels = {
+                'doctorado': 6, 'maestría': 5, 'licenciatura': 4,
+                'ingeniería': 4, 'técnico': 3, 'preparatoria': 2, 'secundaria': 1
+            }
+            candidate_edu = education_levels.get(
+                (candidate.education_level or '').lower(), 0
+            )
+            profile_edu = education_levels.get(
+                (profile.education_level or '').lower(), 0
+            )
+            if candidate_edu >= profile_edu:
+                score += 15
+            elif candidate_edu >= profile_edu - 1:
+                score += 10
+            
+            scored_candidates.append({
+                'candidate': candidate,
+                'local_score': round(score, 2)
+            })
+        
+        # Ordenar por score local y tomar los mejores
+        scored_candidates.sort(key=lambda x: x['local_score'], reverse=True)
+        top_candidates = scored_candidates[:limit * 2]  # Tomar el doble para filtrar con IA
+        
+        # ============================================
+        # PASO 3: Análisis con IA (opcional)
+        # ============================================
+        
+        results = []
+        total_tokens_used = 0
+        
+        if use_ai and top_candidates:
+            matching_service = MatchingService()
+            
+            for item in top_candidates[:limit + 3]:  # Analizar unos pocos más
+                candidate = item['candidate']
+                
+                # Verificar si ya existe un matching calculado recientemente
+                existing_matching = CandidateProfileMatching.objects.filter(
+                    candidate=candidate,
+                    profile=profile,
+                    created_at__gte=timezone.now() - timedelta(hours=24)
+                ).first()
+                
+                if existing_matching:
+                    # Usar matching existente
+                    ai_result = {
+                        'overall_score': existing_matching.overall_score,
+                        'matching_analysis': existing_matching.matching_analysis,
+                        'strengths': existing_matching.strengths or [],
+                        'gaps': existing_matching.gaps or [],
+                        'recommendations': existing_matching.recommendations or '',
+                        'success': True,
+                        'cached': True
+                    }
+                else:
+                    # Preparar datos del candidato (versión resumida para ahorrar tokens)
+                    candidate_data = {
+                        'nombre': f"{candidate.first_name} {candidate.last_name}",
+                        'posicion_actual': candidate.current_position or '',
+                        'empresa_actual': candidate.current_company or '',
+                        'años_experiencia': candidate.years_of_experience or 0,
+                        'educacion': candidate.education_level or '',
+                        'universidad': candidate.university or '',
+                        'habilidades': candidate.skills[:10] if candidate.skills else [],  # Limitar
+                        'ubicacion': f"{candidate.city}, {candidate.state}",
+                    }
+                    
+                    # Llamar a IA
+                    ai_result = matching_service.calculate_matching(candidate_data, {
+                        'titulo': profile.position_title,
+                        'descripcion': (profile.position_description or '')[:500],  # Limitar
+                        'habilidades_requeridas': (profile.technical_skills or [])[:8],
+                        'experiencia_requerida': profile.years_experience or 0,
+                        'educacion_requerida': profile.education_level or '',
+                        'ubicacion': f"{profile.location_city}, {profile.location_state}" if not profile.is_remote else 'Remoto',
+                    })
+                    ai_result['cached'] = False
+                    
+                    # Guardar resultado
+                    if ai_result.get('success'):
+                        CandidateProfileMatching.objects.update_or_create(
+                            candidate=candidate,
+                            profile=profile,
+                            defaults={
+                                'overall_score': ai_result.get('overall_score', 0),
+                                'technical_skills_score': ai_result.get('technical_skills_score', 0),
+                                'soft_skills_score': ai_result.get('soft_skills_score', 0),
+                                'experience_score': ai_result.get('experience_score', 0),
+                                'education_score': ai_result.get('education_score', 0),
+                                'location_score': ai_result.get('location_score', 0),
+                                'salary_score': ai_result.get('salary_score', 0),
+                                'matching_analysis': ai_result.get('matching_analysis', ''),
+                                'strengths': ai_result.get('strengths', []),
+                                'gaps': ai_result.get('gaps', []),
+                                'recommendations': ai_result.get('recommendations', ''),
+                                'tokens_input': ai_result.get('tokens_input', 0),
+                                'tokens_output': ai_result.get('tokens_output', 0),
+                                'execution_time': ai_result.get('execution_time', 0),
+                            }
+                        )
+                        total_tokens_used += ai_result.get('tokens_input', 0) + ai_result.get('tokens_output', 0)
+                
+                results.append({
+                    'candidate_id': candidate.id,
+                    'candidate_name': f"{candidate.first_name} {candidate.last_name}",
+                    'candidate_email': candidate.email,
+                    'current_position': candidate.current_position or '',
+                    'current_company': candidate.current_company or '',
+                    'years_of_experience': candidate.years_of_experience or 0,
+                    'education_level': candidate.education_level or '',
+                    'city': candidate.city,
+                    'state': candidate.state,
+                    'skills': candidate.skills[:10] if candidate.skills else [],
+                    'local_score': item['local_score'],
+                    'ai_score': ai_result.get('overall_score', 0),
+                    'analysis': ai_result.get('matching_analysis', ''),
+                    'strengths': ai_result.get('strengths', []),
+                    'gaps': ai_result.get('gaps', []),
+                    'recommendations': ai_result.get('recommendations', ''),
+                    'cached': ai_result.get('cached', False),
+                })
+        else:
+            # Sin IA, usar solo score local
+            for item in top_candidates[:limit]:
+                candidate = item['candidate']
+                results.append({
+                    'candidate_id': candidate.id,
+                    'candidate_name': f"{candidate.first_name} {candidate.last_name}",
+                    'candidate_email': candidate.email,
+                    'current_position': candidate.current_position or '',
+                    'current_company': candidate.current_company or '',
+                    'years_of_experience': candidate.years_of_experience or 0,
+                    'education_level': candidate.education_level or '',
+                    'city': candidate.city,
+                    'state': candidate.state,
+                    'skills': candidate.skills[:10] if candidate.skills else [],
+                    'local_score': item['local_score'],
+                    'ai_score': None,
+                    'analysis': '',
+                    'strengths': [],
+                    'gaps': [],
+                    'recommendations': '',
+                    'cached': False,
+                })
+        
+        # Ordenar por AI score (si existe) o local score
+        results.sort(
+            key=lambda x: x['ai_score'] if x['ai_score'] is not None else x['local_score'],
+            reverse=True
+        )
+        
+        # Limitar al número solicitado
+        results = results[:limit]
+        
+        execution_time = round(time.time() - start_time, 2)
+        
+        return Response({
+            'profile_id': profile.id,
+            'profile_title': profile.position_title,
+            'candidates_analyzed': len(top_candidates),
+            'recommendations': results,
+            'total_candidates_in_db': Candidate.objects.count(),
+            'tokens_used': total_tokens_used,
+            'execution_time_seconds': execution_time,
+            'used_ai': use_ai,
+        }, status=status.HTTP_200_OK)
+
     @action(detail=False, methods=['get'])
     def stats(self, request):
         """

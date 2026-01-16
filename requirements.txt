@@ -10,6 +10,7 @@ django-cors-headers==4.3.1
 
 # AI Services
 anthropic==0.42.0
+toml==0.10.2
 
 # Document Processing
 PyPDF2==3.0.1

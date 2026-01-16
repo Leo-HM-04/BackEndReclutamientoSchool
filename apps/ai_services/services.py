@@ -1,14 +1,76 @@
 """
 Servicios de IA - Integración con Claude API (Anthropic)
+Usa formato TOML para enviar datos estructurados a Claude
 """
 import time
 import json
+import toml
 from typing import Dict, List, Any, Optional
 from django.conf import settings
 from anthropic import Anthropic, APIError
 import PyPDF2
 import docx
 import io
+
+
+def dict_to_toml(data: Dict[str, Any]) -> str:
+    """
+    Convierte un diccionario a formato TOML de forma segura.
+    Maneja tipos de datos complejos que TOML no soporta directamente.
+    """
+    def sanitize_for_toml(obj: Any) -> Any:
+        """Sanitiza datos para ser compatibles con TOML"""
+        if obj is None:
+            return ""
+        elif isinstance(obj, dict):
+            return {k: sanitize_for_toml(v) for k, v in obj.items() if k and v is not None}
+        elif isinstance(obj, list):
+            # TOML requiere listas homogéneas
+            if not obj:
+                return []
+            # Si es lista de dicts, convertirla a lista de tablas
+            if all(isinstance(item, dict) for item in obj):
+                return [sanitize_for_toml(item) for item in obj]
+            # Para listas mixtas, convertir todo a strings
+            return [str(item) if not isinstance(item, (str, int, float, bool)) else item for item in obj]
+        elif isinstance(obj, (int, float, bool, str)):
+            return obj
+        else:
+            return str(obj)
+    
+    sanitized_data = sanitize_for_toml(data)
+    return toml.dumps(sanitized_data)
+
+
+def parse_toml_response(response_text: str) -> Dict[str, Any]:
+    """
+    Parsea una respuesta TOML de Claude.
+    También soporta JSON como fallback por compatibilidad.
+    """
+    response_text = response_text.strip()
+    
+    # Remover bloques de código markdown si existen
+    if response_text.startswith("```toml"):
+        response_text = response_text[7:]
+    elif response_text.startswith("```json"):
+        response_text = response_text[7:]
+    elif response_text.startswith("```"):
+        response_text = response_text[3:]
+    
+    if response_text.endswith("```"):
+        response_text = response_text[:-3]
+    
+    response_text = response_text.strip()
+    
+    # Intentar parsear como TOML primero
+    try:
+        return toml.loads(response_text)
+    except toml.TomlDecodeError:
+        # Fallback a JSON si TOML falla
+        try:
+            return json.loads(response_text)
+        except json.JSONDecodeError:
+            raise ValueError(f"No se pudo parsear la respuesta como TOML ni JSON: {response_text[:200]}...")
 
 
 class ClaudeService:
@@ -130,76 +192,55 @@ class CVAnalyzerService(ClaudeService):
             Dict con el análisis completo
         """
         
-        system_prompt = """Eres un experto reclutador y analista de CVs. Tu tarea es analizar CVs y extraer información estructurada de forma precisa y profesional."""
+        system_prompt = """Eres un experto reclutador y analista de CVs. Tu tarea es analizar CVs y extraer información estructurada de forma precisa y profesional. SIEMPRE responde en formato TOML."""
         
-        prompt = f"""Analiza el siguiente CV y proporciona un análisis completo en formato JSON con la siguiente estructura:
+        prompt = f"""Analiza el siguiente CV y proporciona un análisis completo en formato TOML con la siguiente estructura:
 
-{{
-  "datos_personales": {{
-    "nombre_completo": "string",
-    "email": "string",
-    "telefono": "string",
-    "ciudad": "string",
-    "estado": "string"
-  }},
-  "educacion": [
-    {{
-      "nivel": "string",
-      "institucion": "string",
-      "carrera": "string",
-      "anio_graduacion": "string"
-    }}
-  ],
-  "experiencia_laboral": [
-    {{
-      "empresa": "string",
-      "puesto": "string",
-      "periodo": "string",
-      "descripcion": "string",
-      "logros": ["string"]
-    }}
-  ],
-  "habilidades_tecnicas": ["string"],
-  "habilidades_blandas": ["string"],
-  "idiomas": [
-    {{
-      "idioma": "string",
-      "nivel": "string"
-    }}
-  ],
-  "certificaciones": ["string"],
-  "años_experiencia_total": number,
-  "resumen_profesional": "string",
-  "fortalezas": ["string"],
-  "areas_de_mejora": ["string"],
-  "posiciones_recomendadas": ["string"]
-}}
+[datos_personales]
+nombre_completo = "string"
+email = "string"
+telefono = "string"
+ciudad = "string"
+estado = "string"
+
+[[educacion]]
+nivel = "string"
+institucion = "string"
+carrera = "string"
+anio_graduacion = "string"
+
+[[experiencia_laboral]]
+empresa = "string"
+puesto = "string"
+periodo = "string"
+descripcion = "string"
+logros = ["string1", "string2"]
+
+habilidades_tecnicas = ["string1", "string2"]
+habilidades_blandas = ["string1", "string2"]
+
+[[idiomas]]
+idioma = "string"
+nivel = "string"
+
+certificaciones = ["string1", "string2"]
+años_experiencia_total = 5
+resumen_profesional = "string"
+fortalezas = ["string1", "string2"]
+areas_de_mejora = ["string1", "string2"]
+posiciones_recomendadas = ["string1", "string2"]
 
 CV:
 {cv_text}
 
-IMPORTANTE: Responde ÚNICAMENTE con el JSON válido, sin texto adicional antes o después."""
+IMPORTANTE: Responde ÚNICAMENTE con el TOML válido, sin texto adicional antes o después."""
 
         result = self._make_api_call(prompt, system_prompt)
         
         if result["success"]:
             try:
-                # Limpiar la respuesta de markdown antes de parsear JSON
-                response_text = result["response"].strip()
-                
-                # Remover bloques de código markdown si existen
-                if response_text.startswith("```json"):
-                    response_text = response_text[7:]  # Quitar ```json
-                elif response_text.startswith("```"):
-                    response_text = response_text[3:]  # Quitar ```
-                
-                if response_text.endswith("```"):
-                    response_text = response_text[:-3]  # Quitar ``` del final
-                
-                response_text = response_text.strip()
-                
-                # Parsear JSON limpio
-                parsed_data = json.loads(response_text)
+                # Parsear respuesta TOML
+                parsed_data = parse_toml_response(result["response"])
                 
                 return {
                     "parsed_data": parsed_data,
@@ -213,7 +254,7 @@ IMPORTANTE: Responde ÚNICAMENTE con el JSON válido, sin texto adicional antes 
                     "success": True,
                     "error": None
                 }
-            except json.JSONDecodeError as e:
+            except (toml.TomlDecodeError, ValueError) as e:
                 return {
                     "parsed_data": {},
                     "summary": result["response"],
@@ -224,7 +265,7 @@ IMPORTANTE: Responde ÚNICAMENTE con el JSON válido, sin texto adicional antes 
                     "tokens_output": result["tokens_output"],
                     "execution_time": result["execution_time"],
                     "success": False,
-                    "error": f"Error parseando JSON: {str(e)}"
+                    "error": f"Error parseando TOML: {str(e)}"
                 }
         else:
             return {
@@ -262,58 +303,47 @@ class MatchingService(ClaudeService):
             Dict con el análisis de matching
         """
         
-        system_prompt = """Eres un experto en reclutamiento y análisis de compatibilidad entre candidatos y posiciones laborales. Tu tarea es evaluar objetivamente qué tan bien encaja un candidato con un perfil de puesto."""
+        system_prompt = """Eres un experto en reclutamiento y análisis de compatibilidad entre candidatos y posiciones laborales. Tu tarea es evaluar objetivamente qué tan bien encaja un candidato con un perfil de puesto. SIEMPRE responde en formato TOML."""
         
-        prompt = f"""Analiza el siguiente candidato y perfil de puesto, y proporciona un análisis de compatibilidad en formato JSON:
+        # Convertir datos a TOML para enviar a Claude
+        candidate_toml = dict_to_toml({"candidato": candidate_data})
+        profile_toml = dict_to_toml({"perfil": profile_data})
+        
+        prompt = f"""Analiza el siguiente candidato y perfil de puesto, y proporciona un análisis de compatibilidad en formato TOML:
 
-CANDIDATO:
-{json.dumps(candidate_data, indent=2, ensure_ascii=False)}
+CANDIDATO (formato TOML):
+{candidate_toml}
 
-PERFIL DE PUESTO:
-{json.dumps(profile_data, indent=2, ensure_ascii=False)}
+PERFIL DE PUESTO (formato TOML):
+{profile_toml}
 
-Proporciona tu análisis en el siguiente formato JSON:
+Proporciona tu análisis en el siguiente formato TOML:
 
-{{
-  "puntuacion_general": number (0-100),
-  "puntuaciones_especificas": {{
-    "habilidades_tecnicas": number (0-100),
-    "habilidades_blandas": number (0-100),
-    "experiencia": number (0-100),
-    "educacion": number (0-100),
-    "ubicacion": number (0-100),
-    "salario": number (0-100)
-  }},
-  "analisis": "string (análisis detallado de la compatibilidad)",
-  "fortalezas_del_match": ["string"],
-  "gaps_o_brechas": ["string"],
-  "recomendaciones": "string",
-  "fit_cultural_estimado": number (0-100),
-  "decision_recomendada": "string (Altamente recomendado / Recomendado / Considerar / No recomendado)"
-}}
+puntuacion_general = 85
 
-IMPORTANTE: Responde ÚNICAMENTE con el JSON válido, sin texto adicional."""
+[puntuaciones_especificas]
+habilidades_tecnicas = 80
+habilidades_blandas = 90
+experiencia = 85
+educacion = 75
+ubicacion = 100
+salario = 80
+
+analisis = "Análisis detallado de la compatibilidad..."
+fortalezas_del_match = ["fortaleza1", "fortaleza2"]
+gaps_o_brechas = ["brecha1", "brecha2"]
+recomendaciones = "Recomendaciones..."
+fit_cultural_estimado = 85
+decision_recomendada = "Altamente recomendado"
+
+IMPORTANTE: Responde ÚNICAMENTE con el TOML válido, sin texto adicional."""
 
         result = self._make_api_call(prompt, system_prompt)
         
         if result["success"]:
             try:
-                # Limpiar la respuesta de markdown antes de parsear JSON
-                response_text = result["response"].strip()
-                
-                # Remover bloques de código markdown si existen
-                if response_text.startswith("```json"):
-                    response_text = response_text[7:]  # Quitar ```json
-                elif response_text.startswith("```"):
-                    response_text = response_text[3:]  # Quitar ```
-                
-                if response_text.endswith("```"):
-                    response_text = response_text[:-3]  # Quitar ``` del final
-                
-                response_text = response_text.strip()
-                
-                # Parsear JSON limpio
-                matching_data = json.loads(response_text)
+                # Parsear respuesta TOML
+                matching_data = parse_toml_response(result["response"])
                         
                 return {
                     "overall_score": matching_data.get("puntuacion_general", 0),
@@ -333,7 +363,7 @@ IMPORTANTE: Responde ÚNICAMENTE con el JSON válido, sin texto adicional."""
                     "success": True,
                     "error": None
                 }
-            except json.JSONDecodeError as e:
+            except (toml.TomlDecodeError, ValueError) as e:
                 return {
                     "overall_score": 0,
                     "technical_skills_score": 0,
@@ -350,7 +380,7 @@ IMPORTANTE: Responde ÚNICAMENTE con el JSON válido, sin texto adicional."""
                     "tokens_output": result["tokens_output"],
                     "execution_time": result["execution_time"],
                     "success": False,
-                    "error": f"Error parseando JSON: {str(e)}"
+                    "error": f"Error parseando TOML: {str(e)}"
                 }
         else:
             return {
@@ -396,9 +426,9 @@ class ProfileGenerationService(ClaudeService):
             Dict con los datos del perfil generado
         """
         
-        system_prompt = """Eres un experto consultor de reclutamiento. Tu tarea es analizar transcripciones de reuniones con clientes y generar perfiles de reclutamiento profesionales y detallados."""
+        system_prompt = """Eres un experto consultor de reclutamiento. Tu tarea es analizar transcripciones de reuniones con clientes y generar perfiles de reclutamiento profesionales y detallados. SIEMPRE responde en formato TOML."""
         
-        prompt = f"""Analiza la siguiente transcripción de una reunión de reclutamiento y genera un perfil completo de posición en formato JSON:
+        prompt = f"""Analiza la siguiente transcripción de una reunión de reclutamiento y genera un perfil completo de posición en formato TOML:
 
 CLIENTE: {client_name if client_name else "No especificado"}
 
@@ -407,54 +437,56 @@ TRANSCRIPCIÓN:
 
 {f"NOTAS ADICIONALES:\n{additional_notes}\n" if additional_notes else ""}
 
-Genera el perfil en el siguiente formato JSON:
+Genera el perfil en el siguiente formato TOML:
 
-{{
-  "titulo_posicion": "string",
-  "descripcion_posicion": "string (detallada)",
-  "departamento": "string",
-  "ubicacion": {{
-    "ciudad": "string",
-    "estado": "string",
-    "es_remoto": boolean,
-    "es_hibrido": boolean
-  }},
-  "salario": {{
-    "minimo": number,
-    "maximo": number,
-    "moneda": "MXN",
-    "periodo": "mensual o anual"
-  }},
-  "requisitos": {{
-    "nivel_educacion": "string",
-    "años_experiencia": number,
-    "edad_minima": number (opcional),
-    "edad_maxima": number (opcional)
-  }},
-  "habilidades_tecnicas": ["string"],
-  "habilidades_blandas": ["string"],
-  "idiomas": [
-    {{
-      "idioma": "string",
-      "nivel": "string"
-    }}
-  ],
-  "beneficios": "string",
-  "requisitos_adicionales": "string",
-  "numero_posiciones": number,
-  "prioridad": "low, medium, high, urgent",
-  "tipo_servicio": "normal o specialized",
-  "fecha_deseada_inicio": "YYYY-MM-DD (opcional)",
-  "deadline": "YYYY-MM-DD (opcional)"
-}}
+titulo_posicion = "Gerente de Proyectos"
+descripcion_posicion = "Descripción detallada del puesto..."
+departamento = "Tecnología"
 
-IMPORTANTE: Responde ÚNICAMENTE con el JSON válido, sin texto adicional."""
+[ubicacion]
+ciudad = "Ciudad de México"
+estado = "CDMX"
+es_remoto = false
+es_hibrido = true
+
+[salario]
+minimo = 50000
+maximo = 80000
+moneda = "MXN"
+periodo = "mensual"
+
+[requisitos]
+nivel_educacion = "Licenciatura"
+años_experiencia = 5
+edad_minima = 25
+edad_maxima = 45
+
+habilidades_tecnicas = ["Python", "SQL", "AWS"]
+habilidades_blandas = ["Liderazgo", "Comunicación"]
+
+[[idiomas]]
+idioma = "Inglés"
+nivel = "Avanzado"
+
+[[idiomas]]
+idioma = "Español"
+nivel = "Nativo"
+
+beneficios = "Seguro de gastos médicos, vales de despensa..."
+requisitos_adicionales = "Disponibilidad para viajar..."
+numero_posiciones = 1
+prioridad = "high"
+tipo_servicio = "normal"
+fecha_deseada_inicio = "2026-02-01"
+deadline = "2026-01-30"
+
+IMPORTANTE: Responde ÚNICAMENTE con el TOML válido, sin texto adicional."""
 
         result = self._make_api_call(prompt, system_prompt)
         
         if result["success"]:
             try:
-                profile_data = json.loads(result["response"])
+                profile_data = parse_toml_response(result["response"])
                 
                 return {
                     "profile_data": profile_data,
@@ -464,14 +496,14 @@ IMPORTANTE: Responde ÚNICAMENTE con el JSON válido, sin texto adicional."""
                     "success": True,
                     "error": None
                 }
-            except json.JSONDecodeError as e:
+            except (toml.TomlDecodeError, ValueError) as e:
                 return {
                     "profile_data": {},
                     "tokens_input": result["tokens_input"],
                     "tokens_output": result["tokens_output"],
                     "execution_time": result["execution_time"],
                     "success": False,
-                    "error": f"Error parseando JSON: {str(e)}\n\nRespuesta: {result['response']}"
+                    "error": f"Error parseando TOML: {str(e)}\n\nRespuesta: {result['response']}"
                 }
         else:
             return {
@@ -502,10 +534,13 @@ class SummarizationService(ClaudeService):
         
         system_prompt = """Eres un experto reclutador. Tu tarea es crear resúmenes ejecutivos concisos y profesionales de candidatos."""
         
+        # Convertir datos del candidato a TOML
+        candidate_toml = dict_to_toml({"candidato": candidate_data})
+        
         prompt = f"""Genera un resumen ejecutivo profesional del siguiente candidato en 2-3 párrafos:
 
-CANDIDATO:
-{json.dumps(candidate_data, indent=2, ensure_ascii=False)}
+CANDIDATO (formato TOML):
+{candidate_toml}
 
 El resumen debe:
 1. Destacar lo más relevante de su experiencia
@@ -544,13 +579,17 @@ Proporciona SOLO el resumen, sin encabezados ni formato adicional."""
         
         system_prompt = """Eres un consultor senior de reclutamiento. Tu tarea es crear reportes ejecutivos comparativos de candidatos para una posición."""
         
+        # Convertir datos a TOML
+        profile_toml = dict_to_toml({"perfil": profile_data})
+        candidates_toml = dict_to_toml({"candidatos": candidates_data})
+        
         prompt = f"""Genera un reporte ejecutivo comparativo de los siguientes candidatos para la posición especificada:
 
-POSICIÓN:
-{json.dumps(profile_data, indent=2, ensure_ascii=False)}
+POSICIÓN (formato TOML):
+{profile_toml}
 
-CANDIDATOS:
-{json.dumps(candidates_data, indent=2, ensure_ascii=False)}
+CANDIDATOS (formato TOML):
+{candidates_toml}
 
 El reporte debe incluir:
 1. Resumen de la posición
