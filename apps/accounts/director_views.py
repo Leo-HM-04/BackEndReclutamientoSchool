@@ -1751,7 +1751,7 @@ def profile_timeline_report(request, profile_id):
             'name': app.candidate.full_name,
             'applied_at': app.applied_at.isoformat(),
             'applied_at_formatted': app.applied_at.strftime('%d %b %Y, %H:%M'),
-            'match': app.match_score or 0,
+            'match': app.match_percentage or 0,
             'status': app.status,
         })
     
@@ -1760,7 +1760,7 @@ def profile_timeline_report(request, profile_id):
     # ════════════════════════════════════════════════════════════════════
     total_hours = total_duration / 3600 if total_duration > 0 else 0
     total_days = total_duration / 86400 if total_duration > 0 else 0
-    avg_match = applications.aggregate(avg=Avg('match_score'))['avg'] or 0
+    avg_match = applications.aggregate(avg=Avg('match_percentage'))['avg'] or 0
     
     efficiency_score = 100
     if total_days > INDUSTRY_AVG_DAYS:
