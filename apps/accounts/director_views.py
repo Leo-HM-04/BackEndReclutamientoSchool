@@ -18,6 +18,26 @@ from apps.evaluations.models import CandidateEvaluation
 from apps.accounts.models import User
 from apps.ai_services.models import CVAnalysis, CandidateProfileMatching
 from apps.documents.models import GeneratedDocument
+from django.db.models import Avg
+
+
+# ════════════════════════════════════════════════════════════════════
+# COLORES POR ESTADO PARA DIAGRAMAS GANTT
+# ════════════════════════════════════════════════════════════════════
+STATUS_COLORS = {
+    'draft': '#9CA3AF',
+    'pending': '#F59E0B',
+    'approved': '#10B981',
+    'in_progress': '#3B82F6',
+    'candidates_found': '#10B981',
+    'in_evaluation': '#8B5CF6',
+    'in_interview': '#6366F1',
+    'finalists': '#EC4899',
+    'completed': '#059669',
+    'cancelled': '#EF4444',
+}
+
+INDUSTRY_AVG_DAYS = 15  # Benchmark promedio de la industria
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated, IsDirectorOrAbove])
@@ -30,6 +50,7 @@ def director_dashboard(request):
     """
     today = timezone.now()
     thirty_days_ago = today - timedelta(days=30)
+    
     
     # ============================================
     # MÉTRICAS DE PERFILES
@@ -1674,6 +1695,96 @@ def profile_timeline_report(request, profile_id):
     # ORDENAR POR FECHA
     # ============================================
     timeline.sort(key=lambda x: x['timestamp'])
+
+    # ════════════════════════════════════════════════════════════════════
+    # CALCULAR FASES PARA DIAGRAMA GANTT
+    # ════════════════════════════════════════════════════════════════════
+    phases = []
+    start_time = profile.created_at
+    end_time = profile.completed_at or timezone.now()
+    total_duration = (end_time - start_time).total_seconds()
+    
+    if total_duration > 0 and status_changes.exists():
+        prev_timestamp = profile.created_at
+        prev_status = 'pending'
+        
+        for change in status_changes:
+            duration_seconds = (change.timestamp - prev_timestamp).total_seconds()
+            duration_minutes = int(duration_seconds / 60)
+            start_percent = ((prev_timestamp - start_time).total_seconds() / total_duration) * 100
+            width_percent = (duration_seconds / total_duration) * 100
+            
+            phases.append({
+                'name': change.get_from_status_display() or prev_status,
+                'status': prev_status,
+                'start': prev_timestamp.isoformat(),
+                'end': change.timestamp.isoformat(),
+                'duration_minutes': duration_minutes,
+                'color': STATUS_COLORS.get(prev_status, '#6B7280'),
+                'start_percent': round(start_percent, 2),
+                'width_percent': round(width_percent, 2),
+            })
+            
+            prev_timestamp = change.timestamp
+            prev_status = change.to_status
+        
+        # Última fase
+        duration_seconds = (end_time - prev_timestamp).total_seconds()
+        phases.append({
+            'name': dict(Profile.STATUS_CHOICES).get(prev_status, prev_status),
+            'status': prev_status,
+            'start': prev_timestamp.isoformat(),
+            'end': end_time.isoformat() if profile.completed_at else None,
+            'duration_minutes': int(duration_seconds / 60),
+            'color': STATUS_COLORS.get(prev_status, '#6B7280'),
+            'start_percent': round(((prev_timestamp - start_time).total_seconds() / total_duration) * 100, 2),
+            'width_percent': round((duration_seconds / total_duration) * 100, 2),
+        })
+    
+    # ════════════════════════════════════════════════════════════════════
+    # CANDIDATOS CON DETALLES
+    # ════════════════════════════════════════════════════════════════════
+    candidates_detail = []
+    for app in applications:
+        candidates_detail.append({
+            'id': app.candidate.id,
+            'name': app.candidate.full_name,
+            'applied_at': app.applied_at.isoformat(),
+            'applied_at_formatted': app.applied_at.strftime('%d %b %Y, %H:%M'),
+            'match': app.match_score or 0,
+            'status': app.status,
+        })
+    
+    # ════════════════════════════════════════════════════════════════════
+    # MÉTRICAS DE EFICIENCIA
+    # ════════════════════════════════════════════════════════════════════
+    total_hours = total_duration / 3600 if total_duration > 0 else 0
+    total_days = total_duration / 86400 if total_duration > 0 else 0
+    avg_match = applications.aggregate(avg=Avg('match_score'))['avg'] or 0
+    
+    efficiency_score = 100
+    if total_days > INDUSTRY_AVG_DAYS:
+        efficiency_score -= min(30, int((total_days - INDUSTRY_AVG_DAYS) * 2))
+    if applications.count() > 3:
+        efficiency_score += min(10, applications.count() * 2)
+    if avg_match > 80:
+        efficiency_score += 10
+    efficiency_score = max(0, min(100, efficiency_score))
+    
+    savings_days = max(0, INDUSTRY_AVG_DAYS - total_days)
+    savings_percent = round((savings_days / INDUSTRY_AVG_DAYS) * 100) if INDUSTRY_AVG_DAYS > 0 else 0
+    
+    metrics = {
+        'total_duration_hours': round(total_hours, 1),
+        'total_duration_days': round(total_days, 1),
+        'candidates_count': applications.count(),
+        'avg_match_score': round(avg_match, 1),
+        'phases_completed': len(phases),
+        'efficiency_score': efficiency_score,
+        'industry_avg_days': INDUSTRY_AVG_DAYS,
+        'savings_days': round(savings_days, 1),
+        'savings_percent': savings_percent,
+    }
     
     # ============================================
     # RESPUESTA FINAL
@@ -1686,6 +1797,9 @@ def profile_timeline_report(request, profile_id):
             'status': profile.status,
         },
         'timeline': timeline,
+        'phases': phases,
+        'candidates': candidates_detail, 
+        'metrics': metrics, 
         'total_events': len(timeline),
         'generated_at': timezone.now().isoformat(),
     })
