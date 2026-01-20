@@ -55,5 +55,3 @@ pytest-django==4.8.0
 factory-boy==3.3.0
 faker==25.8.0
 django-filter==24.2
-
-toml
