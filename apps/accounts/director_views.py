@@ -1358,6 +1358,10 @@ def profile_report(request, profile_id):
         'benefits': profile.benefits,
         'department': profile.department,
         'number_of_positions': profile.number_of_positions,
+        # ✅ HABILIDADES Y COMPETENCIAS
+        'technical_skills': profile.technical_skills or [],
+        'soft_skills': profile.soft_skills or [],
+        'languages': profile.languages or [],
         'created_at': profile.created_at.isoformat(),
         'updated_at': profile.updated_at.isoformat(),
     }
