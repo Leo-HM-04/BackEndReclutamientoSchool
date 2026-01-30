@@ -712,9 +712,20 @@ class ProfileViewSet(viewsets.ModelViewSet):
     
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, IsDirectorOrAbove])
     def generate_share_link(self, request, pk=None):
-        """Genera o recupera el token de compartir"""
+        """Genera o recupera el token de compartir con duración configurable"""
         profile = self.get_object()
-        token = profile.generate_share_token()
+        
+        # Obtener duración en horas del request (default 24 horas)
+        duration_hours = request.data.get('duration_hours', 24)
+        try:
+            duration_hours = int(duration_hours)
+            if duration_hours <= 0:
+                duration_hours = 24
+        except (ValueError, TypeError):
+            duration_hours = 24
+        
+        # Generar token con expiración
+        token = profile.generate_share_token(duration_hours=duration_hours)
         share_url = profile.get_share_url()
         
         return Response({
@@ -723,6 +734,8 @@ class ProfileViewSet(viewsets.ModelViewSet):
             'profile_id': profile.id,
             'position_title': profile.position_title,
             'client_name': profile.client.company_name,
+            'expires_at': profile.share_token_expires_at.isoformat() if profile.share_token_expires_at else None,
+            'duration_hours': duration_hours,
         }, status=status.HTTP_200_OK)
     
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, IsDirectorOrAbove])

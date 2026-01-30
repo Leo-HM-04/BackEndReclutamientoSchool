@@ -201,10 +201,14 @@ class ProfileCreateUpdateSerializer(serializers.ModelSerializer):
         age_min = data.get('age_min')
         age_max = data.get('age_max')
         
-        if age_min and age_max and age_max < age_min:
-            raise serializers.ValidationError({
-                'age_max': 'La edad máxima debe ser mayor o igual a la edad mínima'
-            })
+        if age_min and age_max:
+            if age_max < age_min:
+                # Si age_max < age_min, intercambiarlos
+                data['age_min'] = age_max
+                data['age_max'] = age_min
+            elif age_max == age_min:
+                # Si son iguales, permitir pero opcionalmente ajustar
+                pass
         
         # Validar años de experiencia
         years_experience = data.get('years_experience')
@@ -225,7 +229,8 @@ class ProfileCreateUpdateSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         """Crea un perfil y registra el usuario creador"""
         request = self.context.get('request')
-        if request and request.user:
+        # Sólo asignar created_by si el usuario está autenticado
+        if request and getattr(request, 'user', None) and getattr(request.user, 'is_authenticated', False):
             validated_data['created_by'] = request.user
         return super().create(validated_data)
     

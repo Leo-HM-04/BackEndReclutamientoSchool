@@ -9,7 +9,7 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
 from apps.accounts.views import CustomTokenObtainPairView
-from apps.profiles.public_views import PublicProfileProgressView
+from apps.profiles.public_views import PublicProfileProgressView, PublicProfileCreateView
 
 urlpatterns = [
     # Admin
@@ -28,11 +28,19 @@ urlpatterns = [
     path('api/notifications/', include('apps.notifications.urls')),
     path('api/documents/', include('apps.documents.urls')),
     path('api/ai-services/', include('apps.ai_services.urls')),
+    
+    # Public endpoints (no authentication required)
+    path('api/public/profile-progress/<str:token>/', PublicProfileProgressView.as_view(), name='public-profile-progress'),
+    path('api/public/profile-create/<str:token>/', PublicProfileCreateView.as_view(), name='public-profile-create'),
     path('api/director/', include('apps.accounts.director_urls')),
     # URLs públicas (sin autenticación)
     path('api/public/profile-progress/<str:token>/', 
      PublicProfileProgressView.as_view(),  # ← Vista callable importada
      name='public-profile-progress'),
+    # Endpoint público para crear perfiles vía token
+    path('api/public/profile-create/<str:token>/',
+     PublicProfileCreateView.as_view(),
+     name='public-profile-create'),
 ]
 
 

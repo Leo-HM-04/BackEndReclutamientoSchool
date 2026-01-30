@@ -276,6 +276,12 @@ class Profile(models.Model):
         verbose_name='Token de Compartir',
         help_text='Token único para compartir el avance públicamente'
     )
+    share_token_expires_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Expiración del Token',
+        help_text='Fecha y hora en que expira el token de compartir'
+    )
     
     class Meta:
         verbose_name = 'Perfil de Reclutamiento'
@@ -313,11 +319,14 @@ class Profile(models.Model):
         """Verifica si el perfil es urgente"""
         return self.priority == 'urgent'
     
-    def generate_share_token(self):
-        """Genera un token único para compartir"""
-        if not self.share_token:
-            self.share_token = str(uuid.uuid4())
-            self.save(update_fields=['share_token'])
+    def generate_share_token(self, duration_hours=24):
+        """Genera un token único para compartir con duración configurable"""
+        from django.utils import timezone
+        from datetime import timedelta
+        
+        self.share_token = str(uuid.uuid4())
+        self.share_token_expires_at = timezone.now() + timedelta(hours=duration_hours)
+        self.save(update_fields=['share_token', 'share_token_expires_at'])
         return self.share_token
     
     def get_share_url(self):
@@ -326,10 +335,14 @@ class Profile(models.Model):
         base_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')
         return f"{base_url}/public/profile-progress/{self.share_token}"
     
-    def revoke_share_token(self):
-        """Revoca el token y genera uno nuevo"""
+    def revoke_share_token(self, duration_hours=24):
+        """Revoca el token y genera uno nuevo con duración configurable"""
+        from django.utils import timezone
+        from datetime import timedelta
+        
         self.share_token = str(uuid.uuid4())
-        self.save(update_fields=['share_token'])
+        self.share_token_expires_at = timezone.now() + timedelta(hours=duration_hours)
+        self.save(update_fields=['share_token', 'share_token_expires_at'])
         return self.share_token
 
 

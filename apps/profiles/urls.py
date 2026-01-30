@@ -22,8 +22,6 @@ app_name = 'profiles'
 
 urlpatterns = [
     path('', include(router.urls)),
-    # Vista pública sin autenticación
-    path('public/<str:token>/', public_views.PublicProfileProgressView.as_view(), name='public-progress'),
 ]
 
 

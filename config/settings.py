@@ -20,7 +20,7 @@ ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
 EMAIL_HOST = config('EMAIL_HOST', default='smtp.hostinger.com')
 EMAIL_PORT = config('EMAIL_PORT', default=465, cast=int)
 EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=False, cast=bool)
-EMAIL_USE_SSL = config('EMAIL_USE_SSL', default=True, cast=bool)  # ← AGREGAR
+EMAIL_USE_SSL = config('EMAIL_USE_SSL', default=True, cast=bool)
 EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='automatizaciones@bechapra.com.mx')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='mA5^+:VK@4')
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='Automatizaciones <automatizaciones@bechapra.com.mx>')
