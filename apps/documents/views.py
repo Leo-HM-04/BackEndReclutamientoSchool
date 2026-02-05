@@ -449,3 +449,440 @@ class DocumentLogViewSet(viewsets.ReadOnlyModelViewSet):
             queryset = queryset.filter(document__generated_by=user)
         
         return queryset.select_related('document', 'user')
+
+
+# =============================================================================
+# API de Validación de Documentos con OCR
+# =============================================================================
+from rest_framework.views import APIView
+from rest_framework.parsers import MultiPartParser, FormParser
+from .document_validation_service import DocumentValidationService, ValidationStatus
+from .document_validation_rules import DOCUMENT_VALIDATION_RULES, VALIDATION_CONFIG
+
+
+class DocumentValidationView(APIView):
+    """
+    Endpoint para validar documentos antes de subirlos.
+    
+    POST /api/documents/validate/
+    
+    Recibe un archivo y tipo de documento, ejecuta OCR y devuelve:
+    - status: approved | warning | rejected_illegible | rejected_wrong_type | error
+    - legibility_score: 0-100
+    - match_score: 0-100
+    - flags_detected: lista de campos/señales detectadas
+    - masked_fields: campos sensibles enmascarados
+    - user_message: mensaje para mostrar al usuario
+    - next_actions: acciones disponibles
+    - tips: consejos para mejorar
+    """
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+    
+    def post(self, request, *args, **kwargs):
+        """Valida un documento subido."""
+        
+        # Validar que se envió archivo
+        if 'file' not in request.FILES:
+            return Response(
+                {"error": "No se envió ningún archivo", "status": "error"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Obtener archivo y tipo
+        file = request.FILES['file']
+        document_type = request.data.get('document_type', '')
+        
+        if not document_type:
+            return Response(
+                {"error": "Se requiere document_type", "status": "error"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Validar tamaño (máximo 10MB)
+        max_size = 10 * 1024 * 1024  # 10MB
+        if file.size > max_size:
+            return Response(
+                {
+                    "status": "error",
+                    "error": "El archivo excede el tamaño máximo de 10MB",
+                    "user_message": {
+                        "title": "Archivo muy grande",
+                        "subtitle": "El tamaño máximo permitido es 10MB"
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Validar extensión
+        allowed_extensions = ['.pdf', '.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.heic']
+        file_ext = '.' + file.name.split('.')[-1].lower() if '.' in file.name else ''
+        if file_ext not in allowed_extensions:
+            return Response(
+                {
+                    "status": "error",
+                    "error": f"Formato no soportado: {file_ext}",
+                    "user_message": {
+                        "title": "Formato no válido",
+                        "subtitle": "Formatos aceptados: PDF, JPG, PNG, BMP, TIFF"
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            # Inicializar servicio de validación
+            service = DocumentValidationService()
+            
+            # Leer bytes del archivo
+            file_bytes = file.read()
+            
+            # Ejecutar validación
+            result = service.validate_document(
+                file_bytes=file_bytes,
+                filename=file.name,
+                document_type=document_type
+            )
+            
+            # Log (sin guardar texto completo por privacidad)
+            logger.info(
+                f"Validación de documento: type={document_type}, "
+                f"status={result.status.value}, "
+                f"legibility={result.legibility_score:.1f}, "
+                f"match={result.match_score:.1f}, "
+                f"user={request.user.email}"
+            )
+            
+            api_response = result.to_api_response()
+            logger.info(f"API Response: {api_response}")
+            
+            return Response(api_response)
+            
+        except Exception as e:
+            logger.error(f"Error en validación de documento: {e}")
+            return Response(
+                {
+                    "status": "error",
+                    "error": str(e),
+                    "user_message": {
+                        "title": "Error de procesamiento",
+                        "subtitle": "Ocurrió un error al procesar el documento. Intenta de nuevo."
+                    },
+                    "next_actions": ["retry"]
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
+class DocumentValidationRulesView(APIView):
+    """
+    Endpoint para obtener los tipos de documentos y sus reglas de validación.
+    
+    GET /api/documents/validation-rules/
+    
+    Útil para el frontend para mostrar qué documentos requieren validación
+    y qué campos se esperan detectar.
+    """
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, *args, **kwargs):
+        """Retorna la lista de tipos de documentos con sus reglas."""
+        
+        rules_summary = []
+        
+        for doc_type, rules in DOCUMENT_VALIDATION_RULES.items():
+            rules_summary.append({
+                "type": doc_type,
+                "label": rules.get("label", doc_type),
+                "category": rules.get("category", ""),
+                "requires_validation": not rules.get("skip_validation", False),
+                "requires_both_sides": rules.get("requires_both_sides", False),
+                "phone_required": rules.get("phone_required", False),
+                "contact_required": rules.get("contact_required", False),
+                "tips": rules.get("tips", []),
+            })
+        
+        return Response({
+            "document_types": rules_summary,
+            "config": {
+                "ocr_enabled": VALIDATION_CONFIG.get("ocr_enabled", True),
+                "allow_force_upload": VALIDATION_CONFIG.get("allow_force_upload", True),
+                "min_legibility_score": VALIDATION_CONFIG.get("min_legibility_score", 40),
+            }
+        })
+
+
+class DocumentValidationConfigView(APIView):
+    """
+    Endpoint para administradores para actualizar configuración de validación.
+    
+    GET /api/documents/validation-config/
+    PUT /api/documents/validation-config/
+    """
+    permission_classes = [IsAuthenticated, IsAdminUser]
+    
+    def get(self, request, *args, **kwargs):
+        """Obtiene la configuración actual."""
+        return Response(VALIDATION_CONFIG)
+    
+    def put(self, request, *args, **kwargs):
+        """
+        Actualiza la configuración (solo en memoria para esta sesión).
+        Para cambios permanentes, modificar document_validation_rules.py
+        """
+        allowed_keys = [
+            "min_legibility_score",
+            "min_match_score_approved", 
+            "min_match_score_warning",
+            "ocr_enabled",
+            "allow_force_upload"
+        ]
+        
+        updated = {}
+        for key in allowed_keys:
+            if key in request.data:
+                VALIDATION_CONFIG[key] = request.data[key]
+                updated[key] = request.data[key]
+        
+        return Response({
+            "message": "Configuración actualizada",
+            "updated": updated,
+            "current_config": VALIDATION_CONFIG
+        })
+
+
+# ============================================================
+# VIEWS PARA DOCUMENT SHARE LINKS
+# ============================================================
+
+from .models import DocumentShareLink
+from .serializers import (
+    DocumentShareLinkSerializer,
+    DocumentShareLinkCreateSerializer,
+    DocumentShareLinkSummarySerializer,
+    PublicDocumentShareLinkSerializer,
+    PublicDocumentUploadSerializer,
+)
+from apps.candidates.models import CandidateDocument
+from rest_framework.views import APIView
+from rest_framework.permissions import AllowAny
+
+
+class DocumentShareLinkViewSet(viewsets.ModelViewSet):
+    """
+    ViewSet para gestión de links de documentos compartidos.
+    
+    Endpoints:
+    - GET /api/documents/share-links/ - Listar links
+    - POST /api/documents/share-links/ - Crear link
+    - GET /api/documents/share-links/{id}/ - Detalle de link
+    - DELETE /api/documents/share-links/{id}/ - Eliminar link
+    - POST /api/documents/share-links/{id}/revoke/ - Revocar link
+    - GET /api/documents/share-links/by_candidate/{candidate_id}/ - Links por candidato
+    """
+    permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['status', 'candidate']
+    search_fields = ['candidate__first_name', 'candidate__last_name', 'candidate__email']
+    ordering_fields = ['created_at', 'expires_at', 'status']
+    ordering = ['-created_at']
+    
+    def get_queryset(self):
+        """Filtra por usuario o todos si es admin/director"""
+        qs = DocumentShareLink.objects.select_related('candidate', 'created_by')
+        
+        # Actualizar estados de expiración
+        for link in qs.filter(status=DocumentShareLink.STATUS_ACTIVE):
+            link.check_and_update_expiration()
+        
+        user = self.request.user
+        if hasattr(user, 'role') and user.role in ['admin', 'director']:
+            return qs
+        return qs.filter(created_by=user)
+    
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return DocumentShareLinkCreateSerializer
+        if self.action == 'list':
+            return DocumentShareLinkSummarySerializer
+        return DocumentShareLinkSerializer
+    
+    def perform_create(self, serializer):
+        """Guarda el usuario que creó el link"""
+        serializer.save(created_by=self.request.user)
+    
+    def create(self, request, *args, **kwargs):
+        """Sobrescribe create para devolver la representación completa del link"""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        
+        # Obtener el link completo con todos los campos
+        link = serializer.instance
+        output_serializer = DocumentShareLinkSerializer(link, context={'request': request})
+        
+        headers = self.get_success_headers(output_serializer.data)
+        return Response(output_serializer.data, status=status.HTTP_201_CREATED, headers=headers)
+    
+    @action(detail=True, methods=['post'])
+    def revoke(self, request, pk=None):
+        """Revoca un link activo"""
+        link = self.get_object()
+        if link.status != DocumentShareLink.STATUS_ACTIVE:
+            return Response(
+                {"error": "Solo se pueden revocar links activos"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        link.revoke()
+        return Response({
+            "message": "Link revocado exitosamente",
+            "link": DocumentShareLinkSerializer(link, context={'request': request}).data
+        })
+    
+    @action(detail=False, methods=['get'], url_path='by_candidate/(?P<candidate_id>[^/.]+)')
+    def by_candidate(self, request, candidate_id=None):
+        """Obtiene todos los links de un candidato específico"""
+        links = self.get_queryset().filter(candidate_id=candidate_id)
+        serializer = DocumentShareLinkSummarySerializer(links, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=False, methods=['get'])
+    def stats(self, request):
+        """Estadísticas de los share links"""
+        qs = self.get_queryset()
+        return Response({
+            "total": qs.count(),
+            "active": qs.filter(status=DocumentShareLink.STATUS_ACTIVE).count(),
+            "completed": qs.filter(status=DocumentShareLink.STATUS_COMPLETED).count(),
+            "expired": qs.filter(status=DocumentShareLink.STATUS_EXPIRED).count(),
+            "revoked": qs.filter(status=DocumentShareLink.STATUS_REVOKED).count(),
+        })
+
+
+class PublicDocumentShareLinkView(APIView):
+    """
+    Vista pública para acceder a un link de documentos (sin autenticación).
+    
+    GET /api/public/documents/{token}/ - Obtener información del link
+    POST /api/public/documents/{token}/ - Subir documento
+    """
+    permission_classes = [AllowAny]
+    
+    def get(self, request, token):
+        """Obtiene información del link para mostrar al candidato"""
+        try:
+            link = DocumentShareLink.objects.select_related('candidate').get(token=token)
+        except DocumentShareLink.DoesNotExist:
+            return Response(
+                {"error": "Link no encontrado o inválido"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        
+        # Verificar expiración
+        link.check_and_update_expiration()
+        
+        # Incrementar contador de accesos
+        link.increment_access_count()
+        
+        # Verificar si es usable
+        if not link.is_usable:
+            status_msg = {
+                DocumentShareLink.STATUS_EXPIRED: "Este link ha expirado",
+                DocumentShareLink.STATUS_REVOKED: "Este link ha sido revocado",
+                DocumentShareLink.STATUS_COMPLETED: "Ya se completó la carga de documentos",
+            }
+            return Response(
+                {
+                    "error": status_msg.get(link.status, "Link no disponible"),
+                    "status": link.status
+                },
+                status=status.HTTP_410_GONE
+            )
+        
+        serializer = PublicDocumentShareLinkSerializer(link)
+        return Response(serializer.data)
+    
+    def post(self, request, token):
+        """Sube un documento a través del link público"""
+        try:
+            link = DocumentShareLink.objects.select_related('candidate').get(token=token)
+        except DocumentShareLink.DoesNotExist:
+            return Response(
+                {"error": "Link no encontrado o inválido"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        
+        # Verificar si es usable
+        link.check_and_update_expiration()
+        if not link.is_usable:
+            return Response(
+                {"error": "Este link ya no está disponible"},
+                status=status.HTTP_410_GONE
+            )
+        
+        # Validar datos
+        serializer = PublicDocumentUploadSerializer(
+            data=request.data,
+            context={'link': link}
+        )
+        
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        document_type = serializer.validated_data['document_type']
+        file = serializer.validated_data['file']
+        
+        # Verificar que este tipo de documento no haya sido subido ya
+        existing = CandidateDocument.objects.filter(
+            candidate=link.candidate,
+            document_type=document_type,
+            id__in=link.uploaded_documents or []
+        ).exists()
+        
+        if existing:
+            return Response(
+                {"error": "Este tipo de documento ya fue subido"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Crear el documento del candidato
+        candidate_doc = CandidateDocument.objects.create(
+            candidate=link.candidate,
+            document_type=document_type,
+            file=file,
+            original_filename=file.name,
+            description=f"Subido vía link público",
+            uploaded_by=None,  # Sin usuario ya que es público
+        )
+        
+        # Actualizar el link con el documento subido
+        uploaded = link.uploaded_documents or []
+        uploaded.append(candidate_doc.id)
+        link.uploaded_documents = uploaded
+        link.save(update_fields=['uploaded_documents', 'updated_at'])
+        
+        # Verificar si se completaron todos los documentos
+        if len(link.pending_document_types) == 0:
+            link.mark_as_completed()
+        
+        # Obtener label del tipo de documento
+        doc_types_dict = dict(CandidateDocument.DOCUMENT_TYPE_CHOICES_FLAT)
+        
+        return Response({
+            "message": "Documento subido exitosamente",
+            "document": {
+                "id": candidate_doc.id,
+                "type": document_type,
+                "type_label": doc_types_dict.get(document_type, document_type),
+                "filename": file.name,
+            },
+            "progress": link.progress_percentage,
+            "is_complete": link.status == DocumentShareLink.STATUS_COMPLETED,
+            "pending_documents": [
+                {
+                    'type': dt,
+                    'label': doc_types_dict.get(dt, dt)
+                }
+                for dt in link.pending_document_types
+            ]
+        }, status=status.HTTP_201_CREATED)

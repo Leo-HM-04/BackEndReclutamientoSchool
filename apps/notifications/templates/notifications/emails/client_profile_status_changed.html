@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Actualización del Perfil - PReclutamiento</title>
+    <title>Actualización del Perfil - {{ site_name }}</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #f5f5f5;">
     
@@ -17,10 +17,10 @@
                     <!-- Header -->
                     <tr>
                         <td style="background-color: #ffffff; padding: 30px 40px; text-align: center; border-bottom: 1px solid #e5e5e5;">
-                            <h1 style="font-size: 32px; font-weight: 700; color: #0052CC; margin: 0;">PReclutamiento</h1>
-                            <p style="font-size: 14px; color: #666666; margin: 5px 0 0 0;">Sistema de Gestión de Reclutamiento</p>
-                        </td>
-                    </tr>
+                            <div style="text-align: center;">
+                                <img src="cid:{{ bausen_logo_cid }}" alt="{{ site_name }}" style="max-width: 260px; height: auto; display: block; margin: 0 auto;" />
+                                <p style="font-size: 14px; color: #666666; margin: 5px 0 0 0;">Sistema de Gestión de Reclutamiento</p>
+                            </div>
                     
                     <!-- Content -->
                     <tr>
@@ -107,14 +107,16 @@
                     <!-- Footer -->
                     <tr>
                         <td style="background-color: #0052CC; padding: 30px 40px; text-align: center;">
-                            <h3 style="font-size: 28px; font-weight: 700; color: #ffffff; margin: 0 0 15px 0;">PReclutamiento</h3>
+                            <h3 style="font-size: 28px; font-weight: 700; color: #ffffff; margin: 0 0 15px 0;">
+                                <img src="cid:{{ bausen_logo_cid }}" alt="{{ site_name }}" style="max-width: 220px; height: auto; display: block; margin: 0 auto; filter: invert(100%);" />
+                            </h3>
                             <p style="font-size: 13px; color: #E0E0E0; margin: 10px 0;">Si tienes alguna pregunta, no dudes en contactarnos.</p>
                             <p style="font-size: 13px; color: #ffffff; margin: 15px 0;">
                                 <a href="{{ site_url }}" style="color: #ffffff; text-decoration: none; margin: 0 10px;">Portal Web</a>
                                 <span style="color: #ffffff;">•</span>
                                 <a href="mailto:{{ support_email }}" style="color: #ffffff; text-decoration: none; margin: 0 10px;">Soporte</a>
                             </p>
-                            <p style="font-size: 12px; color: #B3D4FF; margin: 15px 0 0 0;">Copyright © 2025 PReclutamiento. Todos los derechos reservados.</p>
+                            <p style="font-size: 12px; color: #B3D4FF; margin: 15px 0 0 0;">Copyright © {{ year }} {{ site_name }}. Todos los derechos reservados.</p>
                         </td>
                     </tr>
                     

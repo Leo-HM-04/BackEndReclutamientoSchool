@@ -341,6 +341,79 @@ def director_dashboard(request):
         'generated_at': timezone.now(),
     })
 
+    # Crear notificaciones en servidor para alertas del dashboard
+    try:
+        from apps.notifications.models import Notification, NotificationPreference
+    except Exception:
+        Notification = None
+        NotificationPreference = None
+
+    def _maybe_create_notification(user, key, count, title, message, action_path):
+        if count <= 0:
+            return
+        if not user or not getattr(user, 'is_authenticated', False):
+            return
+        # Verificar preferencias si existen
+        try:
+            prefs = getattr(user, 'notification_preferences', None)
+            if prefs is not None and not prefs.in_app_notifications_enabled:
+                return
+        except Exception:
+            pass
+
+        if not Notification:
+            return
+
+        # Evitar duplicados: revisar últimas 24 horas
+        cutoff = timezone.now() - timedelta(hours=24)
+        exists = Notification.objects.filter(
+            recipient=user,
+            title=title,
+            created_at__gte=cutoff
+        ).exists()
+        if exists:
+            return
+
+        # Construir URL absoluto si posible
+        try:
+            base = request.build_absolute_uri('/')[:-1]
+            action_url = f"{base}{action_path}"
+        except Exception:
+            action_url = action_path
+
+        Notification.objects.create(
+            recipient=user,
+            title=title,
+            message=message,
+            status='sent',
+            notification_type='in_app',
+            action_url=action_url
+        )
+
+    # Mapear alertas a notificaciones
+    alerts_map = {
+        'pending_approval': (
+            'Perfiles pendientes de aprobación',
+            f"{pending_approval} perfil(es) requieren aprobación",
+            '/director/profiles/?status=pending'
+        ),
+        'near_deadline': (
+            'Perfiles próximos a vencer',
+            f"{profiles_near_deadline} perfil(es) próximos a vencer",
+            '/director/profiles/?filter=near_deadline'
+        ),
+        'pending_review': (
+            'Evaluaciones pendientes de revisión',
+            f"{evaluations_pending_review} evaluación(es) pendientes de revisión",
+            '/director/evaluations/?filter=pending_review'
+        ),
+    }
+
+    for k, v in alerts_map.items():
+        title, message, path = v
+        count = locals().get(k, 0)
+        _maybe_create_notification(request.user, k, count, title, message, path)
+
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated, IsDirectorOrAbove])

@@ -10,6 +10,7 @@ from rest_framework_simplejwt.views import (
 )
 from apps.accounts.views import CustomTokenObtainPairView
 from apps.profiles.public_views import PublicProfileProgressView, PublicProfileCreateView
+from apps.documents.views import PublicDocumentShareLinkView
 
 urlpatterns = [
     # Admin
@@ -32,15 +33,10 @@ urlpatterns = [
     # Public endpoints (no authentication required)
     path('api/public/profile-progress/<str:token>/', PublicProfileProgressView.as_view(), name='public-profile-progress'),
     path('api/public/profile-create/<str:token>/', PublicProfileCreateView.as_view(), name='public-profile-create'),
+    path('api/public/documents/<str:token>/', PublicDocumentShareLinkView.as_view(), name='public-document-share'),
+    
+    # Director endpoints
     path('api/director/', include('apps.accounts.director_urls')),
-    # URLs públicas (sin autenticación)
-    path('api/public/profile-progress/<str:token>/', 
-     PublicProfileProgressView.as_view(),  # ← Vista callable importada
-     name='public-profile-progress'),
-    # Endpoint público para crear perfiles vía token
-    path('api/public/profile-create/<str:token>/',
-     PublicProfileCreateView.as_view(),
-     name='public-profile-create'),
 ]
 
 

@@ -7,6 +7,9 @@ from django.core.mail import EmailMultiAlternatives
 from django.conf import settings
 from django.template.loader import render_to_string
 from django.utils import timezone
+import base64
+from email.mime.image import MIMEImage
+from .logo_data import BAUSEN_LOGO_BASE64
 from .models import (
     NotificationTemplate,
     Notification,
@@ -147,6 +150,19 @@ class NotificationService:
             # Agregar versión HTML si existe
             if notification.email_body:
                 email.attach_alternative(notification.email_body, "text/html")
+
+                # Adjuntar logo como MIMEImage inline (CID) si tenemos la data base64
+                try:
+                    if BAUSEN_LOGO_BASE64 and BAUSEN_LOGO_BASE64.startswith('data:image'):
+                        header, b64data = BAUSEN_LOGO_BASE64.split(',', 1)
+                        img_data = base64.b64decode(b64data)
+                        img = MIMEImage(img_data)
+                        img.add_header('Content-ID', '<bausen_logo>')
+                        img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
+                        email.attach(img)
+                except Exception:
+                    # No bloquear envío por error al adjuntar logo
+                    pass
             
             # Enviar
             email.send(fail_silently=False)
@@ -331,6 +347,9 @@ class NotificationService:
         return notification
 
 
+from .logo_data import BAUSEN_LOGO_BASE64
+
+
 class EmailTemplateService:
     """
     Servicio para renderizar plantillas de email HTML
@@ -359,5 +378,6 @@ class EmailTemplateService:
             'site_name': getattr(settings, 'SITE_NAME', 'Sistema de Reclutamiento'),
             'site_url': getattr(settings, 'SITE_URL', 'http://localhost:8000'),
             'support_email': getattr(settings, 'SUPPORT_EMAIL', settings.DEFAULT_FROM_EMAIL),
-            'year': timezone.now().year
+            'year': timezone.now().year,
+            'bausen_logo_cid': 'bausen_logo'
         }

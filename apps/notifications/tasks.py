@@ -7,6 +7,9 @@ from celery import shared_task
 from django.utils import timezone
 from datetime import timedelta
 import logging
+import base64
+from email.mime.image import MIMEImage
+from .logo_data import BAUSEN_LOGO_BASE64
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +112,18 @@ def send_client_email_task(self, template_name, recipient_email, context):
             bcc=[bcc_email]  # ✅ Copia oculta al sistema
         )
         email.attach_alternative(email_body_html, "text/html")
+
+        # Adjuntar logo inline (CID) si es posible
+        try:
+            if BAUSEN_LOGO_BASE64 and BAUSEN_LOGO_BASE64.startswith('data:image'):
+                header, b64data = BAUSEN_LOGO_BASE64.split(',', 1)
+                img_data = base64.b64decode(b64data)
+                img = MIMEImage(img_data)
+                img.add_header('Content-ID', '<bausen_logo>')
+                img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
+                email.attach(img)
+        except Exception:
+            pass
         
         # Enviar
         email.send()

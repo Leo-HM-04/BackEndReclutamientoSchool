@@ -382,17 +382,94 @@ class CandidateProfile(models.Model):
 
 class CandidateDocument(models.Model):
     """
-    Modelo para documentos de candidatos (CVs, cartas, etc.)
+    Modelo para documentos de candidatos (expediente completo)
+    Incluye documentos de:
+    - Sección 1: Documentación (estudios, exámenes)
+    - Sección 2: Información Personal (INE, CURP, etc.)
+    - Sección 3: Información de Grado Académico (título, cédula, CV)
     """
     
+    # ==== SECCIÓN 1: DOCUMENTACIÓN ====
+    DOCUMENT_TYPE_ESTUDIO_SOCIOECONOMICO = 'estudio_socioeconomico'
+    DOCUMENT_TYPE_ESTUDIO_LABORATORIO = 'estudio_laboratorio'
+    DOCUMENT_TYPE_ESTUDIO_PSICOMETRICO = 'estudio_psicometrico'
+    DOCUMENT_TYPE_ENTREVISTAS_EXAMENES = 'entrevistas_examenes'
+    
+    # ==== SECCIÓN 2: INFORMACIÓN PERSONAL ====
+    DOCUMENT_TYPE_INE_PASAPORTE = 'ine_pasaporte'
+    DOCUMENT_TYPE_ACTA_NACIMIENTO = 'acta_nacimiento'
+    DOCUMENT_TYPE_COMPROBANTE_DOMICILIO = 'comprobante_domicilio'
+    DOCUMENT_TYPE_SITUACION_FISCAL = 'situacion_fiscal'
+    DOCUMENT_TYPE_CURP = 'curp'
+    DOCUMENT_TYPE_NSS = 'nss'
+    DOCUMENT_TYPE_ESTADO_CUENTA = 'estado_cuenta'
+    DOCUMENT_TYPE_CARTAS_RECOMENDACION = 'cartas_recomendacion'
+    
+    # ==== SECCIÓN 3: INFORMACIÓN DE GRADO ACADÉMICO ====
+    DOCUMENT_TYPE_TITULO_PROFESIONAL = 'titulo_profesional'
+    DOCUMENT_TYPE_CEDULA_PROFESIONAL = 'cedula_profesional'
     DOCUMENT_TYPE_CV = 'cv'
+    DOCUMENT_TYPE_CARTAS_TRABAJOS = 'cartas_trabajos_anteriores'
+    
+    # Legacy types (mantener por compatibilidad)
     DOCUMENT_TYPE_COVER_LETTER = 'cover_letter'
     DOCUMENT_TYPE_CERTIFICATE = 'certificate'
     DOCUMENT_TYPE_PORTFOLIO = 'portfolio'
     DOCUMENT_TYPE_OTHER = 'other'
     
     DOCUMENT_CHOICES = [
-        (DOCUMENT_TYPE_CV, 'Curriculum Vitae'),
+        # Sección 1: Documentación
+        ('━━━ DOCUMENTACIÓN ━━━', (
+            (DOCUMENT_TYPE_ESTUDIO_SOCIOECONOMICO, 'Estudio socioeconómico'),
+            (DOCUMENT_TYPE_ESTUDIO_LABORATORIO, 'Estudio de laboratorio'),
+            (DOCUMENT_TYPE_ESTUDIO_PSICOMETRICO, 'Estudio psicométrico'),
+            (DOCUMENT_TYPE_ENTREVISTAS_EXAMENES, 'Entrevistas y exámenes'),
+        )),
+        # Sección 2: Información Personal
+        ('━━━ INFORMACIÓN PERSONAL ━━━', (
+            (DOCUMENT_TYPE_INE_PASAPORTE, 'Identificación oficial INE o pasaporte (no IFE)'),
+            (DOCUMENT_TYPE_ACTA_NACIMIENTO, 'Acta de nacimiento'),
+            (DOCUMENT_TYPE_COMPROBANTE_DOMICILIO, 'Comprobante de domicilio'),
+            (DOCUMENT_TYPE_SITUACION_FISCAL, 'Constancia de situación fiscal'),
+            (DOCUMENT_TYPE_CURP, 'CURP'),
+            (DOCUMENT_TYPE_NSS, 'Numero de Seguridad Social NSS'),
+            (DOCUMENT_TYPE_ESTADO_CUENTA, 'Estado de cuenta bancario'),
+            (DOCUMENT_TYPE_CARTAS_RECOMENDACION, 'Dos cartas de recomendación con números telefónicos'),
+        )),
+        # Sección 3: Información de Grado Académico
+        ('━━━ INFORMACIÓN DE GRADO ACADÉMICO ━━━', (
+            (DOCUMENT_TYPE_TITULO_PROFESIONAL, 'Título profesional'),
+            (DOCUMENT_TYPE_CEDULA_PROFESIONAL, 'Cédula profesional'),
+            (DOCUMENT_TYPE_CV, 'CV'),
+            (DOCUMENT_TYPE_CARTAS_TRABAJOS, 'Cartas de anteriores trabajos'),
+        )),
+        # Legacy (ocultos en UI, pero válidos para migración)
+        ('Otros', (
+            (DOCUMENT_TYPE_COVER_LETTER, 'Carta de Presentación'),
+            (DOCUMENT_TYPE_CERTIFICATE, 'Certificado'),
+            (DOCUMENT_TYPE_PORTFOLIO, 'Portafolio'),
+            (DOCUMENT_TYPE_OTHER, 'Otro'),
+        )),
+    ]
+    
+    # Lista plana para validación
+    DOCUMENT_TYPE_CHOICES_FLAT = [
+        (DOCUMENT_TYPE_ESTUDIO_SOCIOECONOMICO, 'Estudio socioeconómico'),
+        (DOCUMENT_TYPE_ESTUDIO_LABORATORIO, 'Estudio de laboratorio'),
+        (DOCUMENT_TYPE_ESTUDIO_PSICOMETRICO, 'Estudio psicométrico'),
+        (DOCUMENT_TYPE_ENTREVISTAS_EXAMENES, 'Entrevistas y exámenes'),
+        (DOCUMENT_TYPE_INE_PASAPORTE, 'Identificación oficial INE o pasaporte (no IFE)'),
+        (DOCUMENT_TYPE_ACTA_NACIMIENTO, 'Acta de nacimiento'),
+        (DOCUMENT_TYPE_COMPROBANTE_DOMICILIO, 'Comprobante de domicilio'),
+        (DOCUMENT_TYPE_SITUACION_FISCAL, 'Constancia de situación fiscal'),
+        (DOCUMENT_TYPE_CURP, 'CURP'),
+        (DOCUMENT_TYPE_NSS, 'Numero de Seguridad Social NSS'),
+        (DOCUMENT_TYPE_ESTADO_CUENTA, 'Estado de cuenta bancario'),
+        (DOCUMENT_TYPE_CARTAS_RECOMENDACION, 'Dos cartas de recomendación con números telefónicos'),
+        (DOCUMENT_TYPE_TITULO_PROFESIONAL, 'Título profesional'),
+        (DOCUMENT_TYPE_CEDULA_PROFESIONAL, 'Cédula profesional'),
+        (DOCUMENT_TYPE_CV, 'CV'),
+        (DOCUMENT_TYPE_CARTAS_TRABAJOS, 'Cartas de anteriores trabajos'),
         (DOCUMENT_TYPE_COVER_LETTER, 'Carta de Presentación'),
         (DOCUMENT_TYPE_CERTIFICATE, 'Certificado'),
         (DOCUMENT_TYPE_PORTFOLIO, 'Portafolio'),
@@ -406,9 +483,9 @@ class CandidateDocument(models.Model):
         verbose_name='Candidato'
     )
     document_type = models.CharField(
-        max_length=20,
-        choices=DOCUMENT_CHOICES,
-        default=DOCUMENT_TYPE_CV,
+        max_length=50,  # Aumentado para los nuevos tipos más largos
+        choices=DOCUMENT_TYPE_CHOICES_FLAT,
+        default=DOCUMENT_TYPE_ESTUDIO_SOCIOECONOMICO,
         verbose_name='Tipo de Documento'
     )
     file = models.FileField(

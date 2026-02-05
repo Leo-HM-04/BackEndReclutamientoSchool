@@ -144,26 +144,38 @@ class NotificationTemplate(models.Model):
     def render_email_subject(self, context):
         """Renderiza el asunto del email con el contexto dado"""
         from django.template import Context, Template
+        from .services import EmailTemplateService
+        base = EmailTemplateService.get_base_context()
+        merged = {**base, **(context or {})}
         template = Template(self.email_subject)
-        return template.render(Context(context))
+        return template.render(Context(merged))
 
     def render_email_body_html(self, context):
         """Renderiza el cuerpo HTML del email con el contexto dado"""
         from django.template import Context, Template
+        from .services import EmailTemplateService
+        base = EmailTemplateService.get_base_context()
+        merged = {**base, **(context or {})}
         template = Template(self.email_body_html)
-        return template.render(Context(context))
+        return template.render(Context(merged))
 
     def render_email_body_text(self, context):
         """Renderiza el cuerpo de texto plano con el contexto dado"""
         from django.template import Context, Template
+        from .services import EmailTemplateService
+        base = EmailTemplateService.get_base_context()
+        merged = {**base, **(context or {})}
         template = Template(self.email_body_text or '')
-        return template.render(Context(context))
+        return template.render(Context(merged))
 
     def render_in_app_message(self, context):
         """Renderiza el mensaje de la notificación en app con el contexto dado"""
         from django.template import Context, Template
+        from .services import EmailTemplateService
+        base = EmailTemplateService.get_base_context()
+        merged = {**base, **(context or {})}
         template = Template(self.in_app_message)
-        return template.render(Context(context))
+        return template.render(Context(merged))
     
     
 

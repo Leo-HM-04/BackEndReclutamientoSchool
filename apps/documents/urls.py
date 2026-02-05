@@ -8,6 +8,11 @@ from .views import (
     GeneratedDocumentViewSet,
     DocumentSectionViewSet,
     DocumentLogViewSet,
+    DocumentValidationView,
+    DocumentValidationRulesView,
+    DocumentValidationConfigView,
+    DocumentShareLinkViewSet,
+    PublicDocumentShareLinkView,
 )
 
 app_name = 'documents'
@@ -18,11 +23,21 @@ router.register(r'templates', DocumentTemplateViewSet, basename='template')
 router.register(r'generated', GeneratedDocumentViewSet, basename='generated')
 router.register(r'sections', DocumentSectionViewSet, basename='section')
 router.register(r'logs', DocumentLogViewSet, basename='log')
+router.register(r'share-links', DocumentShareLinkViewSet, basename='share-link')
 
 urlpatterns = [
     # Rutas del router
     path('', include(router.urls)),
+    
+    # Validación de documentos con OCR
+    path('validate/', DocumentValidationView.as_view(), name='validate-document'),
+    path('validation-rules/', DocumentValidationRulesView.as_view(), name='validation-rules'),
+    path('validation-config/', DocumentValidationConfigView.as_view(), name='validation-config'),
 ]
+
+# URLs públicas (sin autenticación) - se agregan a config/urls.py
+# Deben registrarse en config/urls.py como:
+# path('api/public/documents/<str:token>/', PublicDocumentShareLinkView.as_view(), name='public-document-share')
 
 # URLs disponibles:
 # 

@@ -429,3 +429,202 @@ class DocumentLog(models.Model):
     
     def __str__(self):
         return f"{self.document.title} - {self.get_action_display()} por {self.user}"
+
+
+class DocumentShareLink(models.Model):
+    """
+    Enlaces públicos para que candidatos suban sus documentos
+    
+    Permite a reclutadores generar links seguros para que candidatos
+    suban documentos específicos sin necesidad de autenticarse.
+    """
+    
+    # Estados del link
+    STATUS_ACTIVE = 'active'
+    STATUS_EXPIRED = 'expired'
+    STATUS_REVOKED = 'revoked'
+    STATUS_COMPLETED = 'completed'
+    
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, 'Activo'),
+        (STATUS_EXPIRED, 'Expirado'),
+        (STATUS_REVOKED, 'Revocado'),
+        (STATUS_COMPLETED, 'Completado'),
+    ]
+    
+    # Token único seguro (32 bytes = 64 caracteres hex)
+    token = models.CharField(
+        max_length=64,
+        unique=True,
+        verbose_name='Token de Acceso',
+        help_text='Token único de acceso al link'
+    )
+    
+    # Candidato al que se le solicitan los documentos
+    candidate = models.ForeignKey(
+        Candidate,
+        on_delete=models.CASCADE,
+        related_name='document_share_links',
+        verbose_name='Candidato'
+    )
+    
+    # Tipos de documentos solicitados (JSON array)
+    # Ejemplo: ["ine_pasaporte", "curp", "comprobante_domicilio"]
+    requested_document_types = models.JSONField(
+        default=list,
+        verbose_name='Tipos de Documentos Solicitados',
+        help_text='Lista de tipos de documentos que el candidato debe subir'
+    )
+    
+    # Documentos subidos a través de este link (JSON array de IDs)
+    uploaded_documents = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='Documentos Subidos',
+        help_text='IDs de los documentos subidos por este link'
+    )
+    
+    # Estado del link
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_ACTIVE,
+        verbose_name='Estado'
+    )
+    
+    # Configuración de expiración
+    expires_at = models.DateTimeField(
+        verbose_name='Fecha de Expiración',
+        help_text='El link dejará de funcionar después de esta fecha'
+    )
+    
+    # Mensaje personalizado para el candidato
+    message = models.TextField(
+        blank=True,
+        verbose_name='Mensaje para el Candidato',
+        help_text='Instrucciones o mensaje adicional para el candidato'
+    )
+    
+    # Configuración adicional (JSON)
+    config = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='Configuración',
+        help_text='Configuración adicional del link'
+    )
+    
+    # Auditoría
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='created_document_share_links',
+        verbose_name='Creado por'
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name='Fecha de Creación'
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name='Última Actualización'
+    )
+    
+    # Rastreo de uso
+    access_count = models.IntegerField(
+        default=0,
+        verbose_name='Número de Accesos'
+    )
+    last_accessed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Último Acceso'
+    )
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Fecha de Completado'
+    )
+    
+    class Meta:
+        verbose_name = 'Link de Documentos Compartido'
+        verbose_name_plural = 'Links de Documentos Compartidos'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['token']),
+            models.Index(fields=['status']),
+            models.Index(fields=['candidate']),
+            models.Index(fields=['-created_at']),
+            models.Index(fields=['expires_at']),
+        ]
+    
+    def __str__(self):
+        return f"Link para {self.candidate.full_name} - {self.get_status_display()}"
+    
+    def save(self, *args, **kwargs):
+        # Generar token si no existe
+        if not self.token:
+            import secrets
+            self.token = secrets.token_hex(32)
+        super().save(*args, **kwargs)
+    
+    @property
+    def is_expired(self):
+        """Verifica si el link ha expirado"""
+        from django.utils import timezone
+        return timezone.now() > self.expires_at
+    
+    @property
+    def is_usable(self):
+        """Verifica si el link puede ser usado"""
+        return self.status == self.STATUS_ACTIVE and not self.is_expired
+    
+    @property
+    def progress_percentage(self):
+        """Calcula el porcentaje de documentos subidos"""
+        if not self.requested_document_types:
+            return 0
+        uploaded_count = len(self.uploaded_documents) if self.uploaded_documents else 0
+        return int((uploaded_count / len(self.requested_document_types)) * 100)
+    
+    @property
+    def pending_document_types(self):
+        """Retorna los tipos de documentos pendientes por subir"""
+        if not self.requested_document_types:
+            return []
+        uploaded_types = []
+        from apps.candidates.models import CandidateDocument
+        for doc_id in (self.uploaded_documents or []):
+            try:
+                doc = CandidateDocument.objects.get(id=doc_id)
+                uploaded_types.append(doc.document_type)
+            except CandidateDocument.DoesNotExist:
+                pass
+        return [dt for dt in self.requested_document_types if dt not in uploaded_types]
+    
+    def increment_access_count(self):
+        """Incrementa el contador de accesos"""
+        from django.utils import timezone
+        self.access_count += 1
+        self.last_accessed_at = timezone.now()
+        self.save(update_fields=['access_count', 'last_accessed_at'])
+    
+    def mark_as_completed(self):
+        """Marca el link como completado"""
+        from django.utils import timezone
+        self.status = self.STATUS_COMPLETED
+        self.completed_at = timezone.now()
+        self.save(update_fields=['status', 'completed_at', 'updated_at'])
+    
+    def revoke(self):
+        """Revoca el link"""
+        self.status = self.STATUS_REVOKED
+        self.save(update_fields=['status', 'updated_at'])
+    
+    def check_and_update_expiration(self):
+        """Verifica y actualiza el estado si ha expirado"""
+        if self.status == self.STATUS_ACTIVE and self.is_expired:
+            self.status = self.STATUS_EXPIRED
+            self.save(update_fields=['status', 'updated_at'])
+            return True
+        return False

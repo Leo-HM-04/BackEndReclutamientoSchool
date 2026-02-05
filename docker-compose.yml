@@ -38,7 +38,7 @@ services:
 
   # Django Application
   web:
-    image: eduardopedroza017/proyecto-reclutamiento-v01:v1.5.3.5
+    image: eduardopedroza017/proyecto-reclutamiento-v01:1.5.5
     container_name: recruitment_web
     command: python manage.py runserver 0.0.0.0:8000
     volumes:
@@ -56,7 +56,9 @@ services:
 
   # Celery Worker
   celery:
-    image: eduardopedroza017/proyecto-reclutamiento-v01:v1.5.3.5
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: recruitment_celery
     command: celery -A config worker -l info
     volumes:
@@ -70,7 +72,9 @@ services:
 
   # Celery Beat (tareas programadas)
   celery-beat:
-    image: eduardopedroza017/proyecto-reclutamiento-v01:v1.5.3.5
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: recruitment_celery_beat
     command: celery -A config beat -l info
     volumes:

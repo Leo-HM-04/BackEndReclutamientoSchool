@@ -254,6 +254,20 @@ class NotificationViewSet(viewsets.ModelViewSet):
         
         serializer = self.get_serializer(notification)
         return Response(serializer.data)
+
+    @action(detail=True, methods=['post'])
+    def mark_as_unread(self, request, pk=None):
+        """
+        Marcar una notificación como no leída (quita read_at)
+        """
+        notification = self.get_object()
+        # Clear read_at and set status back to 'sent' if it was 'read'
+        if notification.read_at is not None:
+            notification.read_at = None
+            notification.status = 'sent'
+            notification.save(update_fields=['read_at', 'status'])
+        serializer = self.get_serializer(notification)
+        return Response(serializer.data)
     
     @action(detail=False, methods=['post'])
     def mark_all_as_read(self, request):
@@ -516,6 +530,7 @@ class EmailTemplateManagementViewSet(viewsets.ReadOnlyModelViewSet):
         template = self.get_object()
         
         # Datos de ejemplo según el tipo de plantilla
+        from .logo_data import BAUSEN_LOGO_BASE64
         sample_contexts = {
             'candidate_status_change': {
                 'candidate_name': 'Juan Pérez García',
@@ -525,10 +540,11 @@ class EmailTemplateManagementViewSet(viewsets.ReadOnlyModelViewSet):
                 'changed_by': 'María González',
                 'notes': 'El candidato cumple con todos los requisitos técnicos y mostró excelente actitud durante la entrevista inicial.',
                 'candidate_url': f"{settings.SITE_URL}/candidates/123/",
-                'site_name': 'PReclutamiento',
+                'site_name': getattr(settings, 'SITE_NAME', 'PReclutamiento'),
                 'site_url': settings.SITE_URL,
                 'support_email': settings.DEFAULT_FROM_EMAIL,
-                'year': timezone.now().year
+                'year': timezone.now().year,
+                'bausen_logo_cid': 'bausen_logo'
             },
             'profile_match_notification': {
                 'candidate_name': 'Ana María López',
@@ -658,6 +674,12 @@ class EmailTemplateManagementViewSet(viewsets.ReadOnlyModelViewSet):
             }
         )
         context.update(custom_context)
+        # Asegurar que context incluya valores por defecto y logo
+        context.setdefault('site_name', getattr(settings, 'SITE_NAME', 'PReclutamiento'))
+        context.setdefault('site_url', settings.SITE_URL)
+        context.setdefault('support_email', settings.DEFAULT_FROM_EMAIL)
+        context.setdefault('year', timezone.now().year)
+        context['bausen_logo_cid'] = 'bausen_logo'
         
         try:
             # Renderizar plantilla
