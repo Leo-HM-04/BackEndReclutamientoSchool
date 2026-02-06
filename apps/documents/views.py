@@ -886,3 +886,106 @@ class PublicDocumentShareLinkView(APIView):
                 for dt in link.pending_document_types
             ]
         }, status=status.HTTP_201_CREATED)
+
+
+class PublicDocumentValidationView(APIView):
+    """
+    Vista pública para validar documentos sin autenticación.
+    
+    POST /api/public/documents/validate/
+    
+    Permite validar documentos antes de subirlos a través de links públicos.
+    No requiere autenticación JWT, solo el archivo y tipo de documento.
+    """
+    permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser]
+    
+    def post(self, request, *args, **kwargs):
+        """Valida un documento sin requerir autenticación."""
+        
+        # Validar que se envió archivo
+        if 'file' not in request.FILES:
+            return Response(
+                {"error": "No se envió ningún archivo", "status": "error"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Obtener archivo y tipo
+        file = request.FILES['file']
+        document_type = request.data.get('document_type', '')
+        
+        if not document_type:
+            return Response(
+                {"error": "Se requiere document_type", "status": "error"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Validar tamaño (máximo 10MB)
+        max_size = 10 * 1024 * 1024  # 10MB
+        if file.size > max_size:
+            return Response(
+                {
+                    "status": "error",
+                    "error": "El archivo excede el tamaño máximo de 10MB",
+                    "user_message": {
+                        "title": "Archivo muy grande",
+                        "subtitle": "El tamaño máximo permitido es 10MB"
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Validar extensión
+        allowed_extensions = ['.pdf', '.jpg', '.jpeg', '.png', '.bmp', '.tiff', '.heic']
+        file_ext = '.' + file.name.split('.')[-1].lower() if '.' in file.name else ''
+        if file_ext not in allowed_extensions:
+            return Response(
+                {
+                    "status": "error",
+                    "error": f"Formato no soportado: {file_ext}",
+                    "user_message": {
+                        "title": "Formato no válido",
+                        "subtitle": "Formatos aceptados: PDF, JPG, PNG, BMP, TIFF"
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            # Inicializar servicio de validación
+            service = DocumentValidationService()
+            
+            # Leer bytes del archivo
+            file_bytes = file.read()
+            
+            # Ejecutar validación
+            result = service.validate_document(
+                file_bytes=file_bytes,
+                filename=file.name,
+                document_type=document_type
+            )
+            
+            # Log (sin guardar texto completo por privacidad)
+            logger.info(
+                f"Validación pública de documento: type={document_type}, "
+                f"status={result.status.value}, "
+                f"legibility={result.legibility_score:.1f}, "
+                f"match={result.match_score:.1f}"
+            )
+            
+            api_response = result.to_api_response()
+            return Response(api_response)
+            
+        except Exception as e:
+            logger.exception("Error en validación pública de documento")
+            return Response(
+                {
+                    "status": "error",
+                    "error": str(e),
+                    "user_message": {
+                        "title": "Error de procesamiento",
+                        "subtitle": "No se pudo analizar el documento"
+                    }
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
