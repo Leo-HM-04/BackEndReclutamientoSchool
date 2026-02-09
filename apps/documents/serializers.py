@@ -572,6 +572,10 @@ class DocumentShareLinkSummarySerializer(serializers.ModelSerializer):
     is_usable = serializers.BooleanField(read_only=True)
     progress_percentage = serializers.IntegerField(read_only=True)
     documents_count = serializers.SerializerMethodField()
+    # Nuevos campos numéricos para evitar parseo en frontend
+    uploaded_count = serializers.SerializerMethodField()
+    requested_count = serializers.SerializerMethodField()
+    share_url = serializers.SerializerMethodField()
     
     class Meta:
         model = DocumentShareLink
@@ -585,8 +589,11 @@ class DocumentShareLinkSummarySerializer(serializers.ModelSerializer):
             'expires_at',
             'progress_percentage',
             'documents_count',
+            'uploaded_count',
+            'requested_count',
             'access_count',
             'created_at',
+            'share_url',
         ]
     
     def get_candidate_name(self, obj):
@@ -594,6 +601,21 @@ class DocumentShareLinkSummarySerializer(serializers.ModelSerializer):
     
     def get_documents_count(self, obj):
         return f"{len(obj.uploaded_documents or [])}/{len(obj.requested_document_types or [])}"
+
+    def get_uploaded_count(self, obj):
+        return len(obj.uploaded_documents or [])
+
+    def get_requested_count(self, obj):
+        return len(obj.requested_document_types or [])
+    
+    def get_share_url(self, obj):
+        """Genera la URL completa para compartir"""
+        request = self.context.get('request')
+        if request:
+            frontend_url = getattr(request, 'frontend_url', 'http://localhost:3000')
+        else:
+            frontend_url = 'http://localhost:3000'
+        return f"{frontend_url}/public/documents/{obj.token}"
 
 
 class PublicDocumentShareLinkSerializer(serializers.ModelSerializer):

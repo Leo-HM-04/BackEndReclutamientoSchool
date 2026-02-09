@@ -10,7 +10,7 @@ from rest_framework_simplejwt.views import (
 )
 from apps.accounts.views import CustomTokenObtainPairView
 from apps.profiles.public_views import PublicProfileProgressView, PublicProfileCreateView
-from apps.documents.views import PublicDocumentShareLinkView
+from apps.documents.views import PublicDocumentShareLinkView, PublicDocumentValidationView
 
 urlpatterns = [
     # Admin
@@ -33,6 +33,7 @@ urlpatterns = [
     # Public endpoints (no authentication required)
     path('api/public/profile-progress/<str:token>/', PublicProfileProgressView.as_view(), name='public-profile-progress'),
     path('api/public/profile-create/<str:token>/', PublicProfileCreateView.as_view(), name='public-profile-create'),
+    path('api/public/documents/validate/', PublicDocumentValidationView.as_view(), name='public-document-validate'),
     path('api/public/documents/<str:token>/', PublicDocumentShareLinkView.as_view(), name='public-document-share'),
     
     # Director endpoints
