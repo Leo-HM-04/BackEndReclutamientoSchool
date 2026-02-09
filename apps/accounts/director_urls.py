@@ -113,6 +113,20 @@ urlpatterns = [
         director_views.reports_combined_metrics,
         name='combined-metrics'
     ),
+
+    # Aprobaciones pendientes (candidatos que necesitan revisión)
+    path(
+        'pending-approvals/',
+        director_views.dashboard_pending_approvals,
+        name='pending-approvals'
+    ),
+
+    # Analytics y tendencias (para regresión lineal y predicciones)
+    path(
+        'analytics/trends/',
+        director_views.dashboard_analytics_trends,
+        name='analytics-trends'
+    ),
 ]
 
 """

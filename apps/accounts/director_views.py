@@ -2299,3 +2299,203 @@ def reports_combined_metrics(request):
             {'error': str(e)},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
+
+
+# ════════════════════════════════════════════════════════════════════
+# APROBACIONES PENDIENTES - Candidatos que necesitan revisión
+# ════════════════════════════════════════════════════════════════════
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+def dashboard_pending_approvals(request):
+    """
+    Candidatos que requieren aprobación del director.
+    GET /api/director/pending-approvals/
+    
+    Muestra SOLO candidatos asociados a perfiles con estado 'pending' (pendiente de aprobación)
+    """
+    # Obtener candidatos de perfiles con estado "pending"
+    pending_apps = CandidateProfile.objects.filter(
+        profile__status='pending'  # Solo perfiles pendientes de aprobación
+    ).select_related(
+        'candidate', 'profile', 'profile__client', 'profile__assigned_to'
+    ).order_by('-applied_at')[:50]
+    
+    approvals = []
+    
+    for cp in pending_apps:
+        approvals.append({
+            'id': cp.id,
+            'candidate': cp.candidate.full_name,
+            'email': cp.candidate.email,
+            'position': cp.profile.position_title,
+            'department': getattr(cp.profile, 'department', '') or '',
+            'client': cp.profile.client.company_name if cp.profile.client else '',
+            'score': cp.match_percentage or cp.candidate.ai_match_score or 0,
+            'supervisor': cp.profile.assigned_to.get_full_name() if cp.profile.assigned_to else 'Sin asignar',
+        })
+    
+    return Response(approvals)
+
+
+# ════════════════════════════════════════════════════════════════════
+# ANALYTICS Y TENDENCIAS - Datos para regresión lineal y predicciones
+# ════════════════════════════════════════════════════════════════════
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def dashboard_analytics_trends(request):
+    """
+    Datos de tendencias para análisis avanzado y regresión lineal.
+    GET /api/director/analytics/trends/
+    
+    Retorna 12 meses de datos históricos para:
+    - Perfiles creados/completados por mes
+    - Candidatos agregados/contratados por mes
+    - Funnel de conversión
+    - Efectividad por fuente de reclutamiento
+    - Actividad semanal
+    - Tiempo promedio de contratación
+    """
+    today = timezone.now()
+    twelve_months_ago = today - timedelta(days=365)
+    
+    # Tendencias mensuales de perfiles
+    monthly_profiles = list(
+        Profile.objects.filter(
+            created_at__gte=twelve_months_ago
+        ).annotate(
+            month=TruncMonth('created_at')
+        ).values('month').annotate(
+            created=Count('id'),
+            completed=Count('id', filter=Q(status='completed'))
+        ).order_by('month')
+    )
+    
+    # Tendencias mensuales de candidatos
+    monthly_candidates = list(
+        Candidate.objects.filter(
+            created_at__gte=twelve_months_ago
+        ).annotate(
+            month=TruncMonth('created_at')
+        ).values('month').annotate(
+            total=Count('id'),
+            hired=Count('id', filter=Q(status='hired')),
+            rejected=Count('id', filter=Q(status='rejected'))
+        ).order_by('month')
+    )
+    
+    # Contrataciones por mes (basado en updated_at de candidatos hired)
+    monthly_hires = list(
+        Candidate.objects.filter(
+            status='hired',
+            updated_at__gte=twelve_months_ago
+        ).annotate(
+            month=TruncMonth('updated_at')
+        ).values('month').annotate(
+            count=Count('id')
+        ).order_by('month')
+    )
+    
+    # Funnel de reclutamiento completo
+    total_cands = Candidate.objects.count() or 1
+    funnel = {
+        'total': Candidate.objects.count(),
+        'screening': Candidate.objects.filter(status__in=['screening', 'qualified']).count(),
+        'interview': Candidate.objects.filter(status__in=['interview', 'offer', 'hired']).count(),
+        'offer': Candidate.objects.filter(status__in=['offer', 'hired']).count(),
+        'hired': Candidate.objects.filter(status='hired').count(),
+    }
+    
+    # Efectividad por fuente de reclutamiento
+    source_effectiveness = list(
+        Candidate.objects.exclude(
+            source=''
+        ).values('source').annotate(
+            total=Count('id'),
+            hired=Count('id', filter=Q(status='hired'))
+        ).order_by('-total')[:10]
+    )
+    
+    # Actividad semanal (últimas 8 semanas)
+    from django.db.models.functions import TruncWeek
+    eight_weeks_ago = today - timedelta(weeks=8)
+    weekly_activity = list(
+        Candidate.objects.filter(
+            created_at__gte=eight_weeks_ago
+        ).annotate(
+            week=TruncWeek('created_at')
+        ).values('week').annotate(
+            count=Count('id')
+        ).order_by('week')
+    )
+    
+    # Tiempo promedio de contratación (días entre creación del perfil y completado)
+    time_to_hire = []
+    completed_profiles = Profile.objects.filter(
+        status='completed',
+        created_at__gte=twelve_months_ago,
+        completed_at__isnull=False
+    )
+    for p in completed_profiles:
+        if p.completed_at and p.created_at:
+            days = (p.completed_at - p.created_at).days
+            time_to_hire.append({
+                'month': p.created_at.strftime('%Y-%m'),
+                'days': days,
+                'profile': p.position_title
+            })
+    
+    # Candidatos por estado (para distribución)
+    candidates_by_status = list(
+        Candidate.objects.values('status').annotate(
+            count=Count('id')
+        ).order_by('-count')
+    )
+    
+    # Perfiles por estado
+    profiles_by_status = list(
+        Profile.objects.values('status').annotate(
+            count=Count('id')
+        ).order_by('-count')
+    )
+    
+    # Candidatos estancados (>14 días sin cambio de estado)
+    stagnant_cutoff = today - timedelta(days=14)
+    stagnant_candidates = list(
+        Candidate.objects.filter(
+            updated_at__lte=stagnant_cutoff,
+            status__in=['new', 'screening', 'qualified', 'interview']
+        ).select_related('assigned_to').values(
+            'id', 'first_name', 'last_name', 'status',
+            'updated_at', 'current_position',
+            'assigned_to__first_name', 'assigned_to__last_name'
+        )[:15]
+    )
+    
+    # Serializar fechas
+    for item in monthly_profiles:
+        item['month'] = item['month'].isoformat() if item.get('month') else None
+    for item in monthly_candidates:
+        item['month'] = item['month'].isoformat() if item.get('month') else None
+    for item in monthly_hires:
+        item['month'] = item['month'].isoformat() if item.get('month') else None
+    for item in weekly_activity:
+        item['week'] = item['week'].isoformat() if item.get('week') else None
+    for item in stagnant_candidates:
+        if item.get('updated_at'):
+            item['updated_at'] = item['updated_at'].isoformat()
+    
+    return Response({
+        'monthly_profiles': monthly_profiles,
+        'monthly_candidates': monthly_candidates,
+        'monthly_hires': monthly_hires,
+        'funnel': funnel,
+        'source_effectiveness': source_effectiveness,
+        'weekly_activity': weekly_activity,
+        'time_to_hire': time_to_hire,
+        'candidates_by_status': candidates_by_status,
+        'profiles_by_status': profiles_by_status,
+        'stagnant_candidates': stagnant_candidates,
+        'generated_at': timezone.now().isoformat(),
+    })
