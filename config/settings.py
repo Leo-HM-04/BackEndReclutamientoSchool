@@ -62,7 +62,13 @@ INSTALLED_APPS = [
     'apps.evaluations',
     'apps.notifications',
     'apps.documents',
+    'apps.backups',
 ]
+
+# ══════════════════════════════════════════════════════════════
+# CONFIGURACION DE RESPALDOS
+# ══════════════════════════════════════════════════════════════
+BACKUP_NOTIFY_EMAIL = 'leo.bechapra@gmail.com'
 
 # ✅ CORREGIDO: Eliminada la duplicación de CorsMiddleware
 MIDDLEWARE = [

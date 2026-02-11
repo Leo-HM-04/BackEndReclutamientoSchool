@@ -38,7 +38,7 @@ services:
 
   # Django Application
   web:
-    image: eduardopedroza017/proyecto-reclutamiento-v01:v1.5.6
+    image: eduardopedroza017/proyecto-reclutamiento-v01:v1.6.0
     container_name: recruitment_web
     command: python manage.py runserver 0.0.0.0:8000
     volumes:

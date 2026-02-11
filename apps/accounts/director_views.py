@@ -1,6 +1,7 @@
 """
 Views específicas para el Director de Reclutamiento
 Incluye dashboard, reportes, analytics y métricas
+Supervisores tienen acceso de solo lectura a estas vistas
 """
 from rest_framework import viewsets, status
 from rest_framework.decorators import api_view, permission_classes, action
@@ -10,7 +11,7 @@ from django.db.models import Count, Q, Avg, F, Sum, Max, Min
 from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 from datetime import timedelta, datetime
-from apps.accounts.permissions import IsDirectorOrAbove
+from apps.accounts.permissions import IsSupervisorOrAbove
 from apps.profiles.models import Profile, ProfileStatusHistory
 from apps.candidates.models import Candidate, CandidateProfile, CandidateDocument, CandidateNote
 from apps.clients.models import Client
@@ -40,7 +41,7 @@ STATUS_COLORS = {
 INDUSTRY_AVG_DAYS = 15  # Benchmark promedio de la industria
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def director_dashboard(request):
     """
     Dashboard principal del Director
@@ -416,7 +417,7 @@ def director_dashboard(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def profiles_overview(request):
     """
     Vista general de perfiles con filtros avanzados
@@ -501,7 +502,7 @@ def profiles_overview(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def candidates_overview(request):
     """
     Vista general de candidatos
@@ -554,7 +555,7 @@ def candidates_overview(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def team_performance(request):
     """
     Rendimiento del equipo de supervisores
@@ -630,7 +631,7 @@ def team_performance(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def client_analytics(request):
     """
     Analytics por cliente
@@ -732,7 +733,7 @@ def client_analytics(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def monthly_report(request):
     """
     Reporte mensual consolidado
@@ -961,7 +962,7 @@ def monthly_report(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def pending_actions(request):
     """
     Acciones pendientes que requieren atención del director
@@ -1048,7 +1049,7 @@ def pending_actions(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def recruitment_funnel(request):
     """
     Embudo/funnel del proceso de reclutamiento
@@ -1141,7 +1142,7 @@ def recruitment_funnel(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def celery_tasks_status(request):
     """
     Obtiene el estado de las tareas de Celery
@@ -1252,7 +1253,7 @@ def celery_tasks_status(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def celery_task_groups(request):
     """
     Obtiene información agrupada de tareas por categoría
@@ -1367,7 +1368,7 @@ from apps.accounts.models import User
 # ════════════════════════════════════════════════════════════════════
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def profile_report(request, profile_id):
     """
     Reporte completo de un perfil individual (vacante)
@@ -1538,7 +1539,7 @@ def profile_report(request, profile_id):
 # ════════════════════════════════════════════════════════════════════
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def profile_candidates_report(request, profile_id):
     """
     Reporte de todos los candidatos que aplicaron a un perfil
@@ -1646,7 +1647,7 @@ def profile_candidates_report(request, profile_id):
 # ════════════════════════════════════════════════════════════════════
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def profile_timeline_report(request, profile_id):
     """
     Timeline completo del proceso de un perfil
@@ -1887,7 +1888,7 @@ def profile_timeline_report(request, profile_id):
 # ════════════════════════════════════════════════════════════════════
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def candidate_full_report(request, candidate_id):
     """
     Reporte completo de un candidato individual
@@ -2063,7 +2064,7 @@ def candidate_full_report(request, candidate_id):
 # ════════════════════════════════════════════════════════════════════
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def client_full_report(request, client_id):
     """
     Reporte completo de un cliente
@@ -2187,7 +2188,7 @@ def client_full_report(request, client_id):
     })
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def reports_combined_metrics(request):
     """
     Métricas combinadas para el Centro de Inteligencia
@@ -2306,7 +2307,7 @@ def reports_combined_metrics(request):
 # ════════════════════════════════════════════════════════════════════
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated, IsDirectorOrAbove])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def dashboard_pending_approvals(request):
     """
     Candidatos que requieren aprobación del director.

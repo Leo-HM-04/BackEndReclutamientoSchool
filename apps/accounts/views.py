@@ -137,16 +137,28 @@ class UserViewSet(viewsets.ModelViewSet):
             ip_address=self.get_client_ip(self.request)
         )
     
-    def perform_destroy(self, instance):
-        """Registrar actividad al eliminar usuario (soft delete)"""
+    def destroy(self, request, *args, **kwargs):
+        """
+        Soft delete: desactiva el usuario en lugar de eliminarlo.
+        Override completo del método destroy para evitar el delete real de la BD.
+        """
+        instance = self.get_object()
+        
+        # Soft delete
         instance.is_active = False
         instance.save()
         
+        # Registrar actividad
         UserActivity.objects.create(
-            user=self.request.user,
+            user=request.user,
             action='delete_user',
             description=f'Desactivó el usuario {instance.email}',
-            ip_address=self.get_client_ip(self.request)
+            ip_address=self.get_client_ip(request)
+        )
+        
+        return Response(
+            {'message': f'Usuario {instance.email} desactivado correctamente.'},
+            status=status.HTTP_204_NO_CONTENT
         )
 
 

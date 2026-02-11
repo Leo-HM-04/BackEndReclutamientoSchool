@@ -41,6 +41,7 @@ python-dateutil==2.9.0
 pytz==2024.1
 pandas==2.2.2
 openpyxl==3.1.4  # Para exportar reportes Excel
+reportlab==4.1.0  # Para generar reportes PDF
 
 # WebSockets (para dashboard en tiempo real)
 channels==4.1.0

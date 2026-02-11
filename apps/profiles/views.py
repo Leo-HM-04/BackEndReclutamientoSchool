@@ -89,9 +89,7 @@ class ProfileViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """
         Retorna el queryset según el rol del usuario:
-        - Admin: Ve todos los perfiles
-        - Director: Ve todos los perfiles
-        - Supervisor: Solo ve los perfiles asignados a él
+        - Admin/Director/Supervisor: Ven todos los perfiles (Supervisor solo lectura)
         """
         user = self.request.user
         queryset = Profile.objects.select_related(
@@ -103,9 +101,8 @@ class ProfileViewSet(viewsets.ModelViewSet):
             'documents'
         )
         
-        # Supervisores solo ven sus perfiles asignados
-        if user.role == 'supervisor':
-            queryset = queryset.filter(assigned_to=user)
+        # Todos los roles ven todos los perfiles
+        # La restricción de edición se maneja en get_permissions()
         
         return queryset
     

@@ -288,8 +288,7 @@ class CandidateViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """
         Retorna el queryset según el rol del usuario:
-        - Admin/Director: Ve todos los candidatos
-        - Supervisor: Solo ve los candidatos asignados a él
+        - Admin/Director/Supervisor: Ven todos los candidatos (Supervisor solo lectura)
         """
         user = self.request.user
         queryset = Candidate.objects.select_related(
@@ -302,9 +301,8 @@ class CandidateViewSet(viewsets.ModelViewSet):
             'notes'
         )
         
-        # Supervisores solo ven sus candidatos asignados
-        if user.role == 'supervisor':
-            queryset = queryset.filter(assigned_to=user)
+        # Todos los roles ven todos los candidatos
+        # La restricción de edición se maneja en get_permissions()
         
         return queryset
     

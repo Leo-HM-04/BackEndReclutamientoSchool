@@ -111,6 +111,29 @@ app.conf.beat_schedule = {
     },
     
     # ───────────────────────────────────────────────────────────────
+    # RESPALDOS AUTOMATICOS
+    # ───────────────────────────────────────────────────────────────
+    
+    # Respaldo completo diario a las 2:00 AM
+    'scheduled-daily-backup': {
+        'task': 'apps.backups.tasks.scheduled_backup',
+        'schedule': crontab(hour=2, minute=0),
+        'options': {
+            'description': 'Respaldo completo diario automatico de la base de datos'
+        }
+    },
+    
+    # Limpieza de respaldos antiguos - Domingo 3:00 AM
+    'cleanup-old-backups': {
+        'task': 'apps.backups.tasks.cleanup_old_backups_task',
+        'schedule': crontab(day_of_week=0, hour=3, minute=0),
+        'kwargs': {'retention_days': 30},
+        'options': {
+            'description': 'Elimina respaldos de mas de 30 dias'
+        }
+    },
+    
+    # ───────────────────────────────────────────────────────────────
     # TAREAS DE PERFILES (Ejemplo - puedes añadir más)
     # ───────────────────────────────────────────────────────────────
     

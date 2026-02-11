@@ -39,9 +39,7 @@ class ClientViewSet(viewsets.ModelViewSet):
         user = self.request.user
         queryset = Client.objects.select_related('assigned_to', 'created_by')
         
-        # Supervisores solo ven sus clientes asignados
-        if user.is_supervisor:
-            return queryset.filter(assigned_to=user)
+        # Todos los roles ven todos los clientes (Supervisor solo lectura)
         
         return queryset
     

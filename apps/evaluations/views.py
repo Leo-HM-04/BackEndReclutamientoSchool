@@ -66,9 +66,7 @@ class EvaluationTemplateViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """
         Filtrar plantillas según permisos:
-        - Admin: ve todas
-        - Director: ve todas las activas (o todas si pasa ?all=true)
-        - Supervisor: ve solo las que le fueron asignadas
+        - Admin/Director/Supervisor: ven todas las plantillas activas (Supervisor solo lectura)
         """
         queryset = super().get_queryset()
         user = self.request.user
@@ -78,15 +76,10 @@ class EvaluationTemplateViewSet(viewsets.ModelViewSet):
         
         if user.role == 'admin':
             return queryset
-        elif user.role == 'director':
-            if show_all:
-                return queryset  # Mostrar todas
-            return queryset.filter(is_active=True)  # Solo activas por defecto
-        else:  # supervisor
-            return queryset.filter(
-                Q(evaluations__assigned_by=user) |
-                Q(evaluations__reviewed_by=user)
-            ).distinct()
+        elif show_all:
+            return queryset  # Mostrar todas si se pide explícitamente
+        else:
+            return queryset.filter(is_active=True)  # Solo activas por defecto para todos
     
     def get_object(self):
         """
@@ -295,18 +288,11 @@ class CandidateEvaluationViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """
         Filtrar evaluaciones según permisos:
-        - Admin/Director: ven todas
-        - Supervisor: solo las que asignó o debe revisar
+        - Admin/Director/Supervisor: ven todas (Supervisor solo lectura)
         """
         queryset = super().get_queryset()
-        user = self.request.user
-        
-        if user.role in ['admin', 'director']:
-            return queryset
-        else:  # supervisor
-            return queryset.filter(
-                Q(assigned_by=user) | Q(reviewed_by=user)
-            )
+        # Todos ven todas las evaluaciones
+        return queryset
     
     @action(detail=True, methods=['post'])
     def start(self, request, pk=None):
@@ -546,15 +532,8 @@ class EvaluationAnswerViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         """Filtrar respuestas según permisos"""
         queryset = super().get_queryset()
-        user = self.request.user
-        
-        if user.role in ['admin', 'director']:
-            return queryset
-        else:  # supervisor
-            return queryset.filter(
-                Q(evaluation__assigned_by=user) |
-                Q(evaluation__reviewed_by=user)
-            )
+        # Todos ven todas las respuestas (Supervisor solo lectura)
+        return queryset
 
 
 class EvaluationCommentViewSet(viewsets.ModelViewSet):
