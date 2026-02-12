@@ -134,7 +134,14 @@ USE_I18N = True
 USE_TZ = True
 
 # Subpath configuration (production with /reclutamiento)
-FORCE_SCRIPT_NAME = config('FORCE_SCRIPT_NAME', default='')
+# Configuración para subdirectorio - Hardcoded para producción
+if DEBUG:
+    FORCE_SCRIPT_NAME = ''
+else:
+    FORCE_SCRIPT_NAME = '/reclutamiento'git add config/settings.py
+git commit -m "fix: Hardcodear FORCE_SCRIPT_NAME para producción"
+git push
+)
 
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
