@@ -14,7 +14,7 @@ from apps.documents.views import PublicDocumentShareLinkView, PublicDocumentVali
 
 urlpatterns = [
     # Admin
-    path('admin/', admin.site.urls),
+    path('django-admin/', admin.site.urls),  # ← Cambio aquí
     
     # API Auth
     path('api/auth/token/', CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
