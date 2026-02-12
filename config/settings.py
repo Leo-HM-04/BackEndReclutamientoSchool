@@ -248,3 +248,23 @@ CORS_ALLOW_HEADERS = [
     'x-csrftoken',
     'x-requested-with',
 ]
+
+# ══════════════════════════════════════════════════════════════
+# CSRF Configuration para subdirectorio
+# ══════════════════════════════════════════════════════════════
+CSRF_COOKIE_SECURE = not DEBUG  # True en producción
+CSRF_COOKIE_HTTPONLY = False  # Debe ser False para que JS pueda leerlo
+CSRF_COOKIE_SAMESITE = 'Lax'
+CSRF_TRUSTED_ORIGINS = [
+    'https://bausen.mx',
+    'https://www.bausen.mx',
+]
+
+# Si estás usando subdirectorio, asegúrate de que el cookie path incluya el prefijo
+if FORCE_SCRIPT_NAME:
+    CSRF_COOKIE_PATH = FORCE_SCRIPT_NAME + '/'
+else:
+    CSRF_COOKIE_PATH = '/'
+
+SESSION_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_PATH = CSRF_COOKIE_PATH
