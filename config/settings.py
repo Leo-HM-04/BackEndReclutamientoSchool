@@ -138,10 +138,7 @@ USE_TZ = True
 if DEBUG:
     FORCE_SCRIPT_NAME = ''
 else:
-    FORCE_SCRIPT_NAME = '/reclutamiento'git add config/settings.py
-git commit -m "fix: Hardcodear FORCE_SCRIPT_NAME para producción"
-git push
-)
+    FORCE_SCRIPT_NAME = '/reclutamiento'
 
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
