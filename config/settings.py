@@ -13,7 +13,7 @@ ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='*').split(',')
 # ══════════════════════════════════════════════════════════════
 # CONFIGURACIÓN PARA SUBDIRECTORIO (NGINX)
 # ══════════════════════════════════════════════════════════════
-FORCE_SCRIPT_NAME = config('FORCE_SCRIPT_NAME', default='')
+
 
 
 # Anthropic API Configuration
