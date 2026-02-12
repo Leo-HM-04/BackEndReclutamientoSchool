@@ -9,6 +9,13 @@ SECRET_KEY = config('SECRET_KEY', default='django-insecure-CHANGE-THIS-12345')
 DEBUG = config('DEBUG', default=True, cast=bool)
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='*').split(',')
 
+
+# ══════════════════════════════════════════════════════════════
+# CONFIGURACIÓN PARA SUBDIRECTORIO (NGINX)
+# ══════════════════════════════════════════════════════════════
+FORCE_SCRIPT_NAME = config('FORCE_SCRIPT_NAME', default='')
+
+
 # Anthropic API Configuration
 ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
 
@@ -136,6 +143,18 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 AUTH_USER_MODEL = 'accounts.User'
+
+
+# URLs de archivos estáticos y media (con soporte para subdirectorio)
+if FORCE_SCRIPT_NAME:
+    STATIC_URL = f'{FORCE_SCRIPT_NAME}/static/'
+    MEDIA_URL = f'{FORCE_SCRIPT_NAME}/media/'
+else:
+    STATIC_URL = '/static/'
+    MEDIA_URL = '/media/'
+
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 # ✅ REST FRAMEWORK - Configuración correcta
 REST_FRAMEWORK = {
