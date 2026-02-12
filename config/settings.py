@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = config('SECRET_KEY', default='django-insecure-CHANGE-THIS-12345')
 DEBUG = config('DEBUG', default=True, cast=bool)
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='*').split(',')
 
 # Anthropic API Configuration
 ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
@@ -126,9 +126,12 @@ TIME_ZONE = 'America/Mexico_City'
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = 'static/'
+# Subpath configuration (production with /reclutamiento)
+FORCE_SCRIPT_NAME = config('FORCE_SCRIPT_NAME', default='')
+
+STATIC_URL = config('STATIC_URL', default='static/')
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-MEDIA_URL = 'media/'
+MEDIA_URL = config('MEDIA_URL', default='media/')
 MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -188,14 +191,19 @@ CELERY_TIMEZONE = TIME_ZONE
 os.makedirs(BASE_DIR / 'logs', exist_ok=True)
 
 # ✅ CORS Configuration - Configuración completa
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://localhost:3001",  # Si lo necesitas
-    "http://127.0.0.1:3001",  # Si lo necesitas
-    "http://localhost:3002",      # ← AGREGA ESTA LÍNEA
-    "http://127.0.0.1:3002",
-]
+# CORS from environment or default dev origins
+CORS_ALLOWED_ORIGINS_ENV = config('CORS_ALLOWED_ORIGINS', default='')
+if CORS_ALLOWED_ORIGINS_ENV:
+    CORS_ALLOWED_ORIGINS = [origin.strip() for origin in CORS_ALLOWED_ORIGINS_ENV.split(',')]
+else:
+    CORS_ALLOWED_ORIGINS = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
+        "http://localhost:3002",
+        "http://127.0.0.1:3002",
+    ]
 
 CORS_ALLOW_CREDENTIALS = True
 
