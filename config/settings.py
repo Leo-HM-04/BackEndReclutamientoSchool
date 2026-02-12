@@ -136,10 +136,6 @@ USE_TZ = True
 # Subpath configuration (production with /reclutamiento)
 FORCE_SCRIPT_NAME = config('FORCE_SCRIPT_NAME', default='')
 
-STATIC_URL = config('STATIC_URL', default='static/')
-STATIC_ROOT = BASE_DIR / 'staticfiles'
-MEDIA_URL = config('MEDIA_URL', default='media/')
-MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 AUTH_USER_MODEL = 'accounts.User'
