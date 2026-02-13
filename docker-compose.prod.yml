@@ -47,7 +47,9 @@ services:
       - ./media:/app/media
     ports:
       - "8200:8000"  # Exposed to host on 8001
-    env_file:
+    
+    
+    _file:
       - .env.production
     depends_on:
       db:
