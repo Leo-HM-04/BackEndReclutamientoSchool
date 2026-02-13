@@ -24,7 +24,7 @@ services:
     image: redis:7-alpine
     container_name: recruitment_redis_prod
     ports:
-      - "6380:6379"  # Different port to avoid conflicts
+      - "6381:6379"  # Different port to avoid conflicts
     volumes:
       - redis_data_prod:/data
     healthcheck:
@@ -46,7 +46,7 @@ services:
       - ./staticfiles:/app/staticfiles
       - ./media:/app/media
     ports:
-      - "8001:8000"  # Exposed to host on 8001
+      - "8200:8000"  # Exposed to host on 8001
     env_file:
       - .env.production
     depends_on:
