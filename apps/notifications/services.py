@@ -350,6 +350,96 @@ class NotificationService:
 from .logo_data import BAUSEN_LOGO_BASE64
 
 
+class WelcomeEmailService:
+    """
+    Servicio para enviar correos de bienvenida a nuevos usuarios
+    """
+
+    @staticmethod
+    def send_welcome_email(user):
+        """
+        Envía un correo de bienvenida cuando un admin crea un nuevo usuario.
+
+        Args:
+            user: User object recién creado
+
+        Returns:
+            bool: True si se envió exitosamente
+        """
+        try:
+            # Contexto base
+            context = EmailTemplateService.get_base_context()
+
+            # Mapeo de roles legibles
+            role_display_map = {
+                'admin': 'Administrador',
+                'director': 'Director de Reclutamiento',
+                'supervisor': 'Supervisor',
+            }
+
+            # Contexto específico del usuario
+            context.update({
+                'user_name': user.get_full_name(),
+                'user_email': user.email,
+                'user_role': role_display_map.get(user.role, user.get_role_display()),
+                'system_url': 'https://bausen.mx/reclutamiento',
+            })
+
+            # Renderizar plantilla HTML
+            html_content = render_to_string(
+                'notifications/emails/welcome_user.html',
+                context
+            )
+
+            # Crear email
+            email = EmailMultiAlternatives(
+                subject=f'🎉 ¡Bienvenido al Sistema de Reclutamiento - {context["site_name"]}!',
+                body=f'Bienvenido {user.get_full_name()}, tu cuenta ha sido creada exitosamente en el Sistema de Reclutamiento.',
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[user.email],
+            )
+            email.attach_alternative(html_content, "text/html")
+
+            # Adjuntar logo inline
+            try:
+                if BAUSEN_LOGO_BASE64 and BAUSEN_LOGO_BASE64.startswith('data:image'):
+                    header, b64data = BAUSEN_LOGO_BASE64.split(',', 1)
+                    img_data = base64.b64decode(b64data)
+                    img = MIMEImage(img_data)
+                    img.add_header('Content-ID', '<bausen_logo>')
+                    img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
+                    email.attach(img)
+            except Exception:
+                pass
+
+            # Enviar
+            email.send(fail_silently=False)
+
+            # Registrar en log
+            EmailLog.objects.create(
+                recipient=user.email,
+                subject=f'Bienvenido al Sistema de Reclutamiento',
+                body_text=f'Bienvenido {user.get_full_name()}',
+                body_html=html_content,
+                status='sent',
+                sent_at=timezone.now()
+            )
+
+            return True
+
+        except Exception as e:
+            # Registrar error
+            EmailLog.objects.create(
+                recipient=user.email,
+                subject='Bienvenido al Sistema de Reclutamiento',
+                body_text='',
+                body_html='',
+                status='failed',
+                error_message=str(e)
+            )
+            return False
+
+
 class EmailTemplateService:
     """
     Servicio para renderizar plantillas de email HTML

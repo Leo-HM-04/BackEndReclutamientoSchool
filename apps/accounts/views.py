@@ -118,7 +118,7 @@ class UserViewSet(viewsets.ModelViewSet):
         return ip
     
     def perform_create(self, serializer):
-        """Registrar actividad al crear usuario"""
+        """Registrar actividad al crear usuario y enviar correo de bienvenida"""
         user = serializer.save()
         UserActivity.objects.create(
             user=self.request.user,
@@ -126,6 +126,13 @@ class UserViewSet(viewsets.ModelViewSet):
             description=f'Creó el usuario {user.email}',
             ip_address=self.get_client_ip(self.request)
         )
+        
+        # Enviar correo de bienvenida al nuevo usuario
+        try:
+            from apps.notifications.services import WelcomeEmailService
+            WelcomeEmailService.send_welcome_email(user)
+        except Exception:
+            pass  # No bloquear la creación del usuario si falla el email
     
     def perform_update(self, serializer):
         """Registrar actividad al actualizar usuario"""
