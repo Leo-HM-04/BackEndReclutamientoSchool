@@ -46,10 +46,8 @@ services:
       - ./staticfiles:/app/staticfiles
       - ./media:/app/media
     ports:
-      - "8200:8000"  # Exposed to host on 8001
-    
-    
-    _file:
+      - "8001:8000"  # Exposed to host on 8001
+    env_file:
       - .env.production
     depends_on:
       db:
