@@ -4,12 +4,10 @@ services:
   db:
     image: postgres:16-alpine
     container_name: recruitment_db_prod
-    env_file:
-      - .env.production
     environment:
-      POSTGRES_DB: ${DB_NAME:-recruitment_db}
-      POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: recruitment_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
     ports:
       - "5434:5432"  # Different port to avoid conflicts
     volumes:
