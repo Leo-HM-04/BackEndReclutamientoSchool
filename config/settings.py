@@ -34,7 +34,8 @@ SYSTEM_BCC_EMAIL = 'automatizaciones@bechapra.com.mx'  # ← CAMBIAR (mismo que 
 # ══════════════════════════════════════════════════════════════
 
 SITE_NAME = 'PReclutamiento'
-SITE_URL = 'http://localhost:3000'  # ← Cambiar en producción
+SITE_URL = config('SITE_URL', default='http://localhost:3000')
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:3000')  # URL del frontend (Next.js)
 SUPPORT_EMAIL = 'soporte@tudominio.com'  # ← CAMBIAR
 
 
@@ -189,6 +190,7 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:3001",  # Si lo necesitas
     "http://localhost:3002",      # ← AGREGA ESTA LÍNEA
     "http://127.0.0.1:3002",
+    "https://bausen.mx",  # Producción
 ]
 
 CORS_ALLOW_CREDENTIALS = True

@@ -475,16 +475,8 @@ class DocumentShareLinkSerializer(serializers.ModelSerializer):
     
     def get_share_url(self, obj):
         """Genera la URL completa para compartir"""
-        request = self.context.get('request')
-        if request:
-            # Obtener dominio del frontend desde settings o request
-            frontend_url = getattr(
-                request, 
-                'frontend_url', 
-                'http://localhost:3000'
-            )
-        else:
-            frontend_url = 'http://localhost:3000'
+        from django.conf import settings
+        frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')
         return f"{frontend_url}/public/documents/{obj.token}"
     
     def validate_requested_document_types(self, value):
@@ -610,11 +602,8 @@ class DocumentShareLinkSummarySerializer(serializers.ModelSerializer):
     
     def get_share_url(self, obj):
         """Genera la URL completa para compartir"""
-        request = self.context.get('request')
-        if request:
-            frontend_url = getattr(request, 'frontend_url', 'http://localhost:3000')
-        else:
-            frontend_url = 'http://localhost:3000'
+        from django.conf import settings
+        frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')
         return f"{frontend_url}/public/documents/{obj.token}"
 
 
