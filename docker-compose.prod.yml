@@ -1,0 +1,94 @@
+# Docker Compose - Production Configuration
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:16-alpine
+    container_name: recruitment_db_prod
+    environment:
+      POSTGRES_DB: recruitment_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"  # Different port to avoid conflicts
+    volumes:
+      - postgres_data_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Redis
+  redis:
+    image: redis:7-alpine
+    container_name: recruitment_redis_prod
+    env_file:
+      - .env.production
+    ports:
+      - "6381:6379"  # Different port to avoid conflicts
+    volumes:
+      - redis_data_prod:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Django Application
+  web:
+    image: eduardopedroza017/proyecto-reclutamiento-v01:latest
+    container_name: recruitment_web_prod
+    command: >
+      sh -c "python manage.py collectstatic --noinput &&
+             python manage.py migrate &&
+             daphne -b 0.0.0.0 -p 8000 config.asgi:application"
+    volumes:
+      - ./staticfiles:/app/staticfiles
+      - ./media:/app/media
+      - ./apps:/app/apps  # Mount source code for live fixes
+    ports:
+      - "8001:8000"  # Exposed to host on 8001
+    env_file:
+      - .env.production
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Celery Worker
+  celery:
+    image: eduardopedroza017/proyecto-reclutamiento-v01:latest
+    container_name: recruitment_celery_prod
+    command: celery -A config worker -l info --concurrency=2
+    volumes:
+      - ./media:/app/media
+      - ./apps:/app/apps  # Mount source code for live fixes
+    env_file:
+      - .env.production
+    depends_on:
+      - db
+      - redis
+    restart: unless-stopped
+
+  # Celery Beat
+  celery-beat:
+    image: eduardopedroza017/proyecto-reclutamiento-v01:latest
+    container_name: recruitment_celery_beat_prod
+    command: celery -A config beat -l info
+    volumes:
+      - ./media:/app/media
+      - ./apps:/app/apps  # Mount source code for live fixes
+    env_file:
+      - .env.production
+    depends_on:
+      - db
+      - redis
+    restart: unless-stopped
+
+volumes:
+  postgres_data_prod:
+  redis_data_prod:
