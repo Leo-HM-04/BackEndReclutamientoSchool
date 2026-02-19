@@ -10,6 +10,7 @@ class CVAnalysisSerializer(serializers.ModelSerializer):
     candidate_name = serializers.CharField(source='candidate.full_name', read_only=True)
     created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
+    method_display = serializers.CharField(source='get_analysis_method_display', read_only=True)
     
     class Meta:
         model = CVAnalysis
@@ -26,6 +27,9 @@ class CVAnalysisSerializer(serializers.ModelSerializer):
             'recommended_positions',
             'status',
             'status_display',
+            'analysis_method',
+            'method_display',
+            'confidence_score',
             'error_message',
             'created_by',
             'created_by_name',
@@ -41,6 +45,8 @@ class CVAnalysisSerializer(serializers.ModelSerializer):
             'weaknesses',
             'recommended_positions',
             'status',
+            'analysis_method',
+            'confidence_score',
             'error_message',
             'created_by',
             'created_at',
@@ -80,6 +86,7 @@ class CandidateProfileMatchingSerializer(serializers.ModelSerializer):
     profile_client = serializers.CharField(source='profile.client.company_name', read_only=True)
     created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True)
     is_good_match = serializers.BooleanField(read_only=True)
+    method_display = serializers.CharField(source='get_analysis_method_display', read_only=True)
     
     class Meta:
         model = CandidateProfileMatching
@@ -102,6 +109,9 @@ class CandidateProfileMatchingSerializer(serializers.ModelSerializer):
             'gaps',
             'recommendations',
             'is_good_match',
+            'analysis_method',
+            'method_display',
+            'confidence_score',
             'created_by',
             'created_by_name',
             'created_at',
@@ -118,6 +128,8 @@ class CandidateProfileMatchingSerializer(serializers.ModelSerializer):
             'strengths',
             'gaps',
             'recommendations',
+            'analysis_method',
+            'confidence_score',
             'created_by',
             'created_at',
         ]
@@ -134,6 +146,7 @@ class ProfileGenerationSerializer(serializers.ModelSerializer):
     profile_title = serializers.CharField(source='profile.position_title', read_only=True)
     created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
+    method_display = serializers.CharField(source='get_analysis_method_display', read_only=True)
     
     class Meta:
         model = ProfileGeneration
@@ -146,6 +159,8 @@ class ProfileGenerationSerializer(serializers.ModelSerializer):
             'generated_profile_data',
             'status',
             'status_display',
+            'analysis_method',
+            'method_display',
             'error_message',
             'created_by',
             'created_by_name',
@@ -156,6 +171,7 @@ class ProfileGenerationSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'generated_profile_data',
             'status',
+            'analysis_method',
             'error_message',
             'created_by',
             'created_at',
@@ -187,6 +203,7 @@ class AILogSerializer(serializers.ModelSerializer):
     profile_title = serializers.CharField(source='profile.position_title', read_only=True)
     created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True)
     total_tokens = serializers.IntegerField(read_only=True)
+    method_display = serializers.CharField(source='get_analysis_method_display', read_only=True)
     
     class Meta:
         model = AILog
@@ -197,6 +214,8 @@ class AILogSerializer(serializers.ModelSerializer):
             'prompt',
             'response',
             'model_used',
+            'analysis_method',
+            'method_display',
             'tokens_input',
             'tokens_output',
             'total_tokens',
@@ -242,3 +261,5 @@ class AIStatsSerializer(serializers.Serializer):
     analyses_by_status = serializers.DictField()
     matchings_by_score = serializers.DictField()
     recent_activity = serializers.ListField()
+    # Métricas híbridas
+    hybrid_metrics = serializers.DictField(required=False)

@@ -24,6 +24,7 @@ from .serializers import (
     AIStatsSerializer,
 )
 from .services import CVAnalyzerService, MatchingService, ProfileGenerationService, SummarizationService
+from .fallback_services import RuleBasedSummarizer
 from .tasks import analyze_cv_task, calculate_matching_task, generate_profile_task
 from apps.candidates.models import Candidate
 from apps.profiles.models import Profile
@@ -444,10 +445,83 @@ class AILogViewSet(viewsets.ReadOnlyModelViewSet):
             'analyses_by_status': analyses_by_status,
             'matchings_by_score': matchings_by_score,
             'recent_activity': recent_activity,
+            'hybrid_metrics': self._get_hybrid_metrics(),
         }
         
         serializer = AIStatsSerializer(stats_data)
         return Response(serializer.data)
+    
+    def _get_hybrid_metrics(self):
+        """Genera métricas comparativas del sistema híbrido (IA vs Reglas)."""
+        # Análisis de CVs por método
+        cv_by_claude = CVAnalysis.objects.filter(analysis_method='claude_ai', status='completed').count()
+        cv_by_rules = CVAnalysis.objects.filter(analysis_method='rule_based', status='completed').count()
+        cv_total = cv_by_claude + cv_by_rules
+        
+        # Matching por método
+        match_by_claude = CandidateProfileMatching.objects.filter(analysis_method='claude_ai').count()
+        match_by_rules = CandidateProfileMatching.objects.filter(analysis_method='rule_based').count()
+        match_total = match_by_claude + match_by_rules
+        
+        # Generaciones por método
+        gen_by_claude = ProfileGeneration.objects.filter(analysis_method='claude_ai', status='completed').count()
+        gen_by_rules = ProfileGeneration.objects.filter(analysis_method='rule_based', status='completed').count()
+        gen_total = gen_by_claude + gen_by_rules
+        
+        # Confianza promedio por método
+        cv_ai_confidence = CVAnalysis.objects.filter(
+            analysis_method='claude_ai', status='completed'
+        ).aggregate(avg=Avg('confidence_score'))['avg'] or 95.0
+        
+        cv_rules_confidence = CVAnalysis.objects.filter(
+            analysis_method='rule_based', status='completed'
+        ).aggregate(avg=Avg('confidence_score'))['avg'] or 70.0
+        
+        # Logs por método
+        logs_claude = AILog.objects.filter(analysis_method='claude_ai').count()
+        logs_rules = AILog.objects.filter(analysis_method='rule_based').count()
+        
+        # Tokens ahorrados (estimación)
+        avg_tokens_per_call = AILog.objects.filter(
+            analysis_method='claude_ai', success=True
+        ).aggregate(
+            avg_in=Avg('tokens_input'),
+            avg_out=Avg('tokens_output')
+        )
+        avg_tokens = (avg_tokens_per_call.get('avg_in') or 0) + (avg_tokens_per_call.get('avg_out') or 0)
+        tokens_saved = int(avg_tokens * logs_rules)  # Tokens que habrían sido usados
+        
+        return {
+            'cv_analysis': {
+                'claude_ai': cv_by_claude,
+                'rule_based': cv_by_rules,
+                'total': cv_total,
+                'ai_percentage': round((cv_by_claude / cv_total * 100) if cv_total > 0 else 0, 1),
+            },
+            'matching': {
+                'claude_ai': match_by_claude,
+                'rule_based': match_by_rules,
+                'total': match_total,
+                'ai_percentage': round((match_by_claude / match_total * 100) if match_total > 0 else 0, 1),
+            },
+            'profile_generation': {
+                'claude_ai': gen_by_claude,
+                'rule_based': gen_by_rules,
+                'total': gen_total,
+                'ai_percentage': round((gen_by_claude / gen_total * 100) if gen_total > 0 else 0, 1),
+            },
+            'confidence_comparison': {
+                'claude_ai_avg': round(cv_ai_confidence, 1),
+                'rule_based_avg': round(cv_rules_confidence, 1),
+                'difference': round(cv_ai_confidence - cv_rules_confidence, 1),
+            },
+            'tokens_saved_by_fallback': tokens_saved,
+            'total_fallback_operations': logs_rules,
+            'total_ai_operations': logs_claude,
+            'system_reliability': round(
+                ((logs_claude + logs_rules) / max(AILog.objects.count(), 1)) * 100, 1
+            ),
+        }
 
 
 class SummarizationViewSet(viewsets.ViewSet):
@@ -501,11 +575,33 @@ class SummarizationViewSet(viewsets.ViewSet):
             'certificaciones': candidate.certifications,
         }
         
-        # Generar resumen
-        service = SummarizationService()
-        result = service.summarize_candidate(candidate_data)
+        # Generar resumen (SISTEMA HÍBRIDO)
+        analysis_method = 'claude_ai'
+        result = None
+        ai_succeeded = False
         
-        if result['success']:
+        try:
+            service = SummarizationService()
+            result = service.summarize_candidate(candidate_data)
+            if result and result.get('success'):
+                ai_succeeded = True
+                analysis_method = 'claude_ai'
+        except Exception:
+            ai_succeeded = False
+        
+        # Fallback a reglas
+        if not ai_succeeded:
+            try:
+                summarizer = RuleBasedSummarizer()
+                result = summarizer.summarize_candidate(candidate_data)
+                analysis_method = 'rule_based'
+            except Exception as e:
+                return Response(
+                    {'error': f'Tanto IA como reglas fallaron: {str(e)}'},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
+        
+        if result and result.get('success', False):
             # Actualizar el candidato con el resumen
             candidate.ai_summary = result['summary']
             candidate.save()
@@ -515,20 +611,24 @@ class SummarizationViewSet(viewsets.ViewSet):
                 action=AILog.ACTION_SUMMARIZATION,
                 prompt=f"Resumir candidato: {candidate.full_name}",
                 response=result['summary'],
-                tokens_input=result['tokens_input'],
-                tokens_output=result['tokens_output'],
-                execution_time=result['execution_time'],
+                tokens_input=result.get('tokens_input', 0),
+                tokens_output=result.get('tokens_output', 0),
+                execution_time=result.get('execution_time', 0),
                 success=True,
+                analysis_method=analysis_method,
                 candidate=candidate,
                 created_by=request.user
             )
             
+            method_display = "🤖 Claude AI" if analysis_method == 'claude_ai' else "🔧 Reglas"
             return Response({
                 'summary': result['summary'],
-                'execution_time': result['execution_time']
+                'execution_time': result.get('execution_time', 0),
+                'analysis_method': analysis_method,
+                'method_display': method_display,
             })
         else:
             return Response(
-                {'error': result['error']},
+                {'error': result.get('error', 'Error desconocido') if result else 'Sin resultado'},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )

@@ -82,6 +82,16 @@ class CVAnalysis(models.Model):
         (STATUS_FAILED, 'Fallido'),
     ]
 
+    # Método de análisis (Híbrido IA + Reglas)
+    METHOD_CLAUDE_AI = 'claude_ai'
+    METHOD_RULE_BASED = 'rule_based'
+    METHOD_HYBRID = 'hybrid'
+    METHOD_CHOICES = [
+        (METHOD_CLAUDE_AI, 'Claude AI'),
+        (METHOD_RULE_BASED, 'Reglas + OCR'),
+        (METHOD_HYBRID, 'Híbrido'),
+    ]
+
     candidate = models.ForeignKey(Candidate, on_delete=models.CASCADE, related_name='cv_analyses')
     document_file = models.FileField(upload_to='cv_uploads/')
     extracted_text = models.TextField(blank=True, default='')
@@ -92,6 +102,8 @@ class CVAnalysis(models.Model):
     recommended_positions = models.JSONField(default=list, blank=True)
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    analysis_method = models.CharField(max_length=20, choices=METHOD_CHOICES, default=METHOD_CLAUDE_AI, verbose_name='Método de Análisis')
+    confidence_score = models.FloatField(default=0, verbose_name='Confianza del Análisis (%)', help_text='IA: ~95%, Reglas: ~70%')
     error_message = models.TextField(blank=True, default='')
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='cv_analyses_created')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -114,6 +126,14 @@ class CVAnalysis(models.Model):
 # 3) Matching Candidato–Perfil (requerido por views/serializers/tasks)
 # =======================
 class CandidateProfileMatching(models.Model):
+    # Método de análisis (Híbrido IA + Reglas)
+    METHOD_CLAUDE_AI = 'claude_ai'
+    METHOD_RULE_BASED = 'rule_based'
+    METHOD_CHOICES = [
+        (METHOD_CLAUDE_AI, 'Claude AI'),
+        (METHOD_RULE_BASED, 'Reglas + OCR'),
+    ]
+
     candidate = models.ForeignKey(Candidate, on_delete=models.CASCADE, related_name='matchings')
     profile = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name='matchings')
 
@@ -129,6 +149,9 @@ class CandidateProfileMatching(models.Model):
     strengths = models.JSONField(default=list, blank=True)
     gaps = models.JSONField(default=list, blank=True)
     recommendations = models.TextField(blank=True, default='')
+
+    analysis_method = models.CharField(max_length=20, choices=METHOD_CHOICES, default=METHOD_CLAUDE_AI, verbose_name='Método de Análisis')
+    confidence_score = models.FloatField(default=0, verbose_name='Confianza del Análisis (%)')
 
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='matchings_created')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -167,12 +190,21 @@ class ProfileGeneration(models.Model):
         (STATUS_FAILED, 'Fallido'),
     ]
 
+    # Método de análisis (Híbrido IA + Reglas)
+    METHOD_CLAUDE_AI = 'claude_ai'
+    METHOD_RULE_BASED = 'rule_based'
+    METHOD_CHOICES = [
+        (METHOD_CLAUDE_AI, 'Claude AI'),
+        (METHOD_RULE_BASED, 'Reglas + OCR'),
+    ]
+
     profile = models.ForeignKey(Profile, on_delete=models.SET_NULL, null=True, blank=True, related_name='profile_generations')
     meeting_transcription = models.TextField()
     additional_notes = models.TextField(blank=True, default='')
     generated_profile_data = models.JSONField(default=dict, blank=True)
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    analysis_method = models.CharField(max_length=20, choices=METHOD_CHOICES, default=METHOD_CLAUDE_AI, verbose_name='Método de Análisis')
     error_message = models.TextField(blank=True, default='')
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='profile_generations_created')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -207,10 +239,19 @@ class AILog(models.Model):
         (ACTION_SUMMARIZATION, 'Resumen de Candidato'),
     ]
 
+    # Método de análisis
+    METHOD_CLAUDE_AI = 'claude_ai'
+    METHOD_RULE_BASED = 'rule_based'
+    METHOD_CHOICES = [
+        (METHOD_CLAUDE_AI, 'Claude AI'),
+        (METHOD_RULE_BASED, 'Reglas + OCR'),
+    ]
+
     action = models.CharField(max_length=50, choices=ACTION_CHOICES)
     prompt = models.TextField(blank=True, default='')
     response = models.TextField(blank=True, default='')
     model_used = models.CharField(max_length=100, blank=True, default='claude-3-sonnet-20240229')
+    analysis_method = models.CharField(max_length=20, choices=METHOD_CHOICES, default=METHOD_CLAUDE_AI, verbose_name='Método')
 
     tokens_input = models.IntegerField(default=0)
     tokens_output = models.IntegerField(default=0)
