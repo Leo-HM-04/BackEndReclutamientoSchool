@@ -45,8 +45,9 @@ services:
              python manage.py migrate &&
              daphne -b 0.0.0.0 -p 8000 config.asgi:application"
     volumes:
-      - ./staticfiles:/app/staticfiles  # ← AGREGAR ESTA LÍNEA
-      - ./media:/app/media 
+      - ./staticfiles:/app/staticfiles
+      - ./media:/app/media
+      - ./apps:/app/apps  # Mount source code for live fixes
     ports:
       - "8001:8000"  # Exposed to host on 8001
     env_file:
@@ -65,6 +66,7 @@ services:
     command: celery -A config worker -l info --concurrency=2
     volumes:
       - ./media:/app/media
+      - ./apps:/app/apps  # Mount source code for live fixes
     env_file:
       - .env.production
     depends_on:
@@ -79,6 +81,7 @@ services:
     command: celery -A config beat -l info
     volumes:
       - ./media:/app/media
+      - ./apps:/app/apps  # Mount source code for live fixes
     env_file:
       - .env.production
     depends_on:

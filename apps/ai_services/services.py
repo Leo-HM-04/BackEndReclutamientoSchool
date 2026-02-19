@@ -1,16 +1,44 @@
 """
 Servicios de IA - Integración con Claude API (Anthropic)
 Usa formato TOML para enviar datos estructurados a Claude
+Incluye fallback OCR (Tesseract) y parser regex cuando Claude no está disponible
 """
 import time
 import json
+import re
+import os
+import logging
 import toml
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Tuple
 from django.conf import settings
 from anthropic import Anthropic, APIError
 import PyPDF2
 import docx
 import io
+
+# OCR dependencies (optional but available in Docker image)
+try:
+    import pdfplumber
+    HAS_PDFPLUMBER = True
+except ImportError:
+    HAS_PDFPLUMBER = False
+
+try:
+    import pytesseract
+    from PIL import Image
+    HAS_TESSERACT = True
+except ImportError:
+    HAS_TESSERACT = False
+
+try:
+    from pdf2image import convert_from_path
+    HAS_PDF2IMAGE = True
+except ImportError:
+    HAS_PDF2IMAGE = False
+
+import shutil
+
+logger = logging.getLogger(__name__)
 
 
 def dict_to_toml(data: Dict[str, Any]) -> str:
@@ -152,16 +180,94 @@ class CVAnalyzerService(ClaudeService):
     """
     
     def extract_text_from_pdf(self, file_path: str) -> str:
-        """Extrae texto de un PDF"""
-        try:
-            with open(file_path, 'rb') as file:
-                reader = PyPDF2.PdfReader(file)
+        """Extrae texto de un PDF con fallback a OCR (pdfplumber → PyPDF2 → Tesseract)"""
+        text = ""
+        
+        # Paso 1: Intentar con pdfplumber (mejor extracción de texto nativo)
+        if HAS_PDFPLUMBER:
+            try:
+                import pdfplumber
+                with pdfplumber.open(file_path) as pdf:
+                    for page in pdf.pages:
+                        page_text = page.extract_text() or ""
+                        text += page_text + "\n"
+                logger.info(f"📄 pdfplumber extrajo {len(text.strip())} caracteres de {file_path}")
+            except Exception as e:
+                logger.warning(f"⚠️ pdfplumber falló: {e}")
                 text = ""
-                for page in reader.pages:
-                    text += page.extract_text() + "\n"
-                return text.strip()
+        
+        # Paso 2: Si pdfplumber no extrajo suficiente, intentar PyPDF2
+        if len(text.strip()) < 50:
+            try:
+                with open(file_path, 'rb') as file:
+                    reader = PyPDF2.PdfReader(file)
+                    text_pypdf = ""
+                    for page in reader.pages:
+                        page_text = page.extract_text() or ""
+                        text_pypdf += page_text + "\n"
+                if len(text_pypdf.strip()) > len(text.strip()):
+                    text = text_pypdf
+                logger.info(f"📄 PyPDF2 extrajo {len(text.strip())} caracteres de {file_path}")
+            except Exception as e:
+                logger.warning(f"⚠️ PyPDF2 falló: {e}")
+        
+        # Paso 3: Si aún no hay texto suficiente, usar OCR con Tesseract
+        if len(text.strip()) < 50:
+            logger.info(f"🔍 Texto insuficiente ({len(text.strip())} chars), intentando OCR...")
+            ocr_text = self._extract_text_with_ocr(file_path)
+            if ocr_text and len(ocr_text.strip()) > len(text.strip()):
+                text = ocr_text
+                logger.info(f"✅ OCR extrajo {len(text.strip())} caracteres")
+            else:
+                logger.warning(f"⚠️ OCR no pudo extraer texto adicional")
+        
+        return text.strip()
+    
+    def _extract_text_with_ocr(self, file_path: str) -> str:
+        """Extrae texto de un PDF escaneado usando Tesseract OCR"""
+        # Verificar que tenemos las dependencias
+        has_tesseract_bin = shutil.which("tesseract") is not None
+        
+        if not HAS_TESSERACT:
+            logger.warning("❌ pytesseract no está instalado. No se puede hacer OCR.")
+            return ""
+        
+        if not has_tesseract_bin:
+            logger.warning("❌ Binario tesseract no encontrado en PATH. No se puede hacer OCR.")
+            return ""
+        
+        if not HAS_PDF2IMAGE:
+            logger.warning("❌ pdf2image no está instalado. No se puede convertir PDF a imágenes.")
+            return ""
+        
+        has_pdftoppm = shutil.which("pdftoppm") is not None
+        if not has_pdftoppm:
+            logger.warning("❌ pdftoppm (poppler) no disponible. No se puede convertir PDF a imágenes.")
+            return ""
+        
+        try:
+            from pdf2image import convert_from_path
+            images = convert_from_path(file_path, dpi=300)
+            
+            all_text = []
+            for i, image in enumerate(images):
+                try:
+                    # Pre-procesar imagen para mejor OCR
+                    image = image.convert('L')  # Escala de grises
+                    page_text = pytesseract.image_to_string(
+                        image,
+                        lang='spa+eng',
+                        config='--psm 6'
+                    )
+                    all_text.append(page_text)
+                    logger.info(f"  📃 Página {i+1}: {len(page_text)} caracteres via OCR")
+                except Exception as e:
+                    logger.warning(f"  ⚠️ Error OCR en página {i+1}: {e}")
+            
+            return "\n\n".join(all_text)
         except Exception as e:
-            raise Exception(f"Error extrayendo texto del PDF: {str(e)}")
+            logger.error(f"❌ Error general en OCR: {e}")
+            return ""
     
     def extract_text_from_docx(self, file_path: str) -> str:
         """Extrae texto de un DOCX"""
@@ -268,6 +374,32 @@ IMPORTANTE: Responde ÚNICAMENTE con el TOML válido, sin texto adicional antes 
                     "error": f"Error parseando TOML: {str(e)}"
                 }
         else:
+            # ============================================================
+            # FALLBACK: Si Claude API falla, parsear con regex
+            # ============================================================
+            logger.warning(f"⚠️ Claude API falló: {result['error']}")
+            logger.info("🔄 Intentando análisis con parser regex (fallback sin IA)...")
+            
+            try:
+                fallback_data = self._fallback_parse_cv(cv_text)
+                if fallback_data and fallback_data.get('datos_personales', {}).get('nombre_completo'):
+                    logger.info("✅ Fallback regex exitoso")
+                    return {
+                        "parsed_data": fallback_data,
+                        "summary": "Análisis realizado con parser local (sin IA) - datos básicos extraídos",
+                        "strengths": [],
+                        "weaknesses": [],
+                        "recommended_positions": [],
+                        "tokens_input": 0,
+                        "tokens_output": 0,
+                        "execution_time": result["execution_time"],
+                        "success": True,
+                        "error": None,
+                        "fallback_used": True
+                    }
+            except Exception as fallback_err:
+                logger.error(f"❌ Fallback regex también falló: {fallback_err}")
+            
             return {
                 "parsed_data": {},
                 "summary": "",
@@ -280,6 +412,186 @@ IMPORTANTE: Responde ÚNICAMENTE con el TOML válido, sin texto adicional antes 
                 "success": False,
                 "error": result["error"]
             }
+    
+    def _fallback_parse_cv(self, text: str) -> Dict[str, Any]:
+        """
+        Parser regex de emergencia para extraer datos básicos de un CV
+        cuando Claude API no está disponible.
+        Extrae: nombre, email, teléfono, ciudad, educación, experiencia.
+        """
+        result = {
+            'datos_personales': {
+                'nombre_completo': '',
+                'email': '',
+                'telefono': '',
+                'ciudad': '',
+                'estado': ''
+            },
+            'educacion': [],
+            'experiencia_laboral': [],
+            'habilidades_tecnicas': [],
+            'habilidades_blandas': [],
+            'idiomas': [],
+            'certificaciones': [],
+            'años_experiencia_total': 0,
+            'resumen_profesional': 'Análisis básico (sin IA disponible)',
+            'fortalezas': [],
+            'areas_de_mejora': [],
+            'posiciones_recomendadas': []
+        }
+        
+        lines = text.split('\n')
+        clean_lines = [l.strip() for l in lines if l.strip()]
+        
+        # --- EMAIL ---
+        email_match = re.search(r'[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}', text)
+        if email_match:
+            result['datos_personales']['email'] = email_match.group(0)
+        
+        # --- TELÉFONO ---
+        phone_patterns = [
+            r'(?:Tel[éeÉE]?fono|Cel|Móvil|Phone|Tel)[:\s]*([+\d\s()\-.]{7,20})',
+            r'\b(\+?\d{1,3}[\s\-.]?\(?\d{2,4}\)?[\s\-.]?\d{3,4}[\s\-.]?\d{2,4})\b',
+            r'\b(\d{2,4}[\s\-]\d{3,4}[\s\-]\d{2,4})\b',
+        ]
+        for pattern in phone_patterns:
+            phone_match = re.search(pattern, text, re.IGNORECASE)
+            if phone_match:
+                phone = phone_match.group(1) if phone_match.lastindex else phone_match.group(0)
+                phone = phone.strip()
+                if len(re.sub(r'\D', '', phone)) >= 7:
+                    result['datos_personales']['telefono'] = phone
+                    break
+        
+        # --- NOMBRE (heurística: primeras líneas que no sean email/teléfono/dirección) ---
+        for line in clean_lines[:5]:
+            line_clean = line.strip()
+            # Ignorar líneas que son email, teléfono, URL, o muy cortas
+            if ('@' in line_clean or 
+                re.search(r'\d{7,}', line_clean) or 
+                'http' in line_clean.lower() or
+                len(line_clean) < 3 or
+                len(line_clean) > 60 or
+                ':' in line_clean):
+                continue
+            # Si la línea parece un nombre (2-5 palabras, solo letras/espacios/acentos)
+            if re.match(r'^[A-ZÁÉÍÓÚÑa-záéíóúñ\s\.]{3,50}$', line_clean):
+                words = line_clean.split()
+                if 1 <= len(words) <= 5:
+                    result['datos_personales']['nombre_completo'] = line_clean.title()
+                    break
+        
+        # --- CIUDAD / ESTADO ---
+        # Ciudades mexicanas comunes
+        ciudades_mx = [
+            'Ciudad de México', 'CDMX', 'Guadalajara', 'Monterrey', 'Puebla',
+            'Querétaro', 'Mérida', 'León', 'Tijuana', 'Cancún', 'Aguascalientes',
+            'San Luis Potosí', 'Chihuahua', 'Hermosillo', 'Saltillo', 'Toluca',
+            'Morelia', 'Villahermosa', 'Tuxtla', 'Oaxaca', 'Veracruz', 'Tampico',
+            'Mazatlán', 'Culiacán', 'Durango', 'Pachuca', 'Cuernavaca', 'Celaya',
+            'Irapuato', 'Mexicali', 'Ensenada', 'Playa del Carmen', 'Campeche',
+            'Colima', 'Tepic', 'Zacatecas', 'La Paz', 'Chetumal'
+        ]
+        estados_mx = [
+            'Jalisco', 'Nuevo León', 'Estado de México', 'Guanajuato', 'Yucatán',
+            'Sonora', 'Coahuila', 'Chiapas', 'Tabasco', 'Quintana Roo', 'Sinaloa',
+            'Baja California', 'Tamaulipas', 'San Luis Potosí', 'Michoacán',
+            'Hidalgo', 'Morelos', 'Tlaxcala', 'Nayarit', 'Durango', 'Puebla',
+            'Oaxaca', 'Veracruz', 'Aguascalientes', 'Zacatecas', 'Campeche',
+            'Colima', 'Guerrero', 'Querétaro', 'Baja California Sur', 'Chihuahua'
+        ]
+        for ciudad in ciudades_mx:
+            if ciudad.lower() in text.lower():
+                result['datos_personales']['ciudad'] = ciudad
+                break
+        for estado in estados_mx:
+            if estado.lower() in text.lower():
+                result['datos_personales']['estado'] = estado
+                break
+        
+        # --- EDUCACIÓN ---
+        edu_keywords = [
+            r'(?:Licenciatura|Ingeniería|Maestría|Doctorado|Bachillerato|Preparatoria|Técnico|MBA|Diplomado)'
+        ]
+        for pattern in edu_keywords:
+            matches = re.finditer(pattern, text, re.IGNORECASE)
+            for match in matches:
+                # Intentar obtener contexto alrededor
+                start = max(0, match.start() - 10)
+                end = min(len(text), match.end() + 100)
+                context = text[start:end].strip()
+                result['educacion'].append({
+                    'nivel': match.group(0),
+                    'institucion': '',
+                    'carrera': context[:80],
+                    'anio_graduacion': ''
+                })
+                break  # Solo la primera
+        
+        # --- EXPERIENCIA LABORAL ---
+        # Buscar patrones de periodos (2018-2020, Enero 2019 - Marzo 2021, etc.)
+        exp_pattern = r'(\d{4})\s*[-–a]\s*(\d{4}|[Aa]ctual|[Pp]resente)'
+        exp_matches = re.finditer(exp_pattern, text)
+        years_found = set()
+        for match in exp_matches:
+            years_found.add(int(match.group(1)))
+            if match.group(2).isdigit():
+                years_found.add(int(match.group(2)))
+        
+        if years_found:
+            min_year = min(years_found)
+            max_year = max(years_found) if max(years_found) <= 2026 else 2026
+            result['años_experiencia_total'] = max(0, max_year - min_year)
+        
+        # --- HABILIDADES ---
+        tech_skills_common = [
+            'Python', 'Java', 'JavaScript', 'SQL', 'Excel', 'SAP', 'AutoCAD',
+            'Microsoft Office', 'Word', 'PowerPoint', 'CSS', 'HTML', 'React',
+            'Node', 'Angular', 'AWS', 'Azure', 'Docker', 'Git', 'Linux',
+            'Photoshop', 'Illustrator', 'Tableau', 'Power BI', 'Salesforce',
+            'C#', '.NET', 'PHP', 'WordPress', 'Figma', 'Sketch', 'SCRUM',
+            'Agile', 'Kanban', 'Six Sigma', 'Lean', 'PMP', 'ITIL',
+            'TypeScript', 'MongoDB', 'PostgreSQL', 'MySQL', 'Oracle',
+            'Kubernetes', 'CI/CD', 'Jenkins', 'Terraform', 'Ansible',
+            'Machine Learning', 'Deep Learning', 'NLP', 'Data Science',
+            'R', 'Matlab', 'Spark', 'Hadoop', 'ETL', 'BI',
+            'Contabilidad', 'Nóminas', 'Facturación', 'ERP', 'CRM', 'Inventarios'
+        ]
+        for skill in tech_skills_common:
+            if re.search(r'\b' + re.escape(skill) + r'\b', text, re.IGNORECASE):
+                result['habilidades_tecnicas'].append(skill)
+        
+        # --- IDIOMAS ---
+        idiomas_patterns = {
+            'Inglés': r'[Ii]ngl[ée]s|[Ee]nglish',
+            'Francés': r'[Ff]ranc[ée]s|[Ff]rench',
+            'Alemán': r'[Aa]lem[aá]n|[Gg]erman',
+            'Portugués': r'[Pp]ortugu[ée]s|[Pp]ortuguese',
+            'Italiano': r'[Ii]taliano|[Ii]talian',
+            'Chino': r'[Cc]hino|[Mm]andarin|[Cc]hinese',
+            'Japonés': r'[Jj]apon[ée]s|[Jj]apanese',
+        }
+        for idioma, pattern in idiomas_patterns.items():
+            if re.search(pattern, text):
+                # Intentar detectar nivel
+                nivel = 'No especificado'
+                nivel_context = re.search(
+                    pattern + r'[:\s\-–,]*([\w]+)',
+                    text, re.IGNORECASE
+                )
+                if nivel_context:
+                    nivel_text = nivel_context.group(1)
+                    if nivel_text:
+                        nivel_word = nivel_text.lower()
+                        if nivel_word in ['avanzado', 'advanced', 'fluido', 'fluent', 'nativo', 'native', 'c1', 'c2']:
+                            nivel = 'Avanzado'
+                        elif nivel_word in ['intermedio', 'intermediate', 'b1', 'b2', 'medio']:
+                            nivel = 'Intermedio'
+                        elif nivel_word in ['básico', 'basic', 'beginner', 'a1', 'a2', 'elemental']:
+                            nivel = 'Básico'
+                result['idiomas'].append({'idioma': idioma, 'nivel': nivel})
+        
+        return result
 
 
 class MatchingService(ClaudeService):

@@ -31,8 +31,8 @@ def _get_db_config():
     db = settings.DATABASES['default']
     return {
         'host': db.get('HOST', 'db'),
-        'port': str(db.get('PORT', '5434')),
-        'name': db.get('NAME', 'recruitment_db_prod'),
+        'port': str(db.get('PORT', '5432')),
+        'name': db.get('NAME', 'recruitment_db'),
         'user': db.get('USER', 'postgres'),
         'password': db.get('PASSWORD', 'postgres'),
     }
