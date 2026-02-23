@@ -244,6 +244,8 @@ class CandidateCreateUpdateSerializer(serializers.ModelSerializer):
             'education_level',
             'university',
             'degree',
+            'work_history',
+            'education_history',
             'skills',
             'languages',
             'certifications',

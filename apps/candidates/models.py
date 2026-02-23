@@ -108,6 +108,20 @@ class Candidate(models.Model):
         verbose_name='Carrera/Título'
     )
     
+    # Historial laboral y educativo (JSON arrays para múltiples entradas)
+    work_history = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='Historial Laboral',
+        help_text='Lista de experiencias laborales [{position, company, years}]'
+    )
+    education_history = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='Historial Educativo',
+        help_text='Lista de educación [{level, university, degree}]'
+    )
+    
     # Habilidades y competencias (JSON field)
     skills = models.JSONField(
         default=list,
