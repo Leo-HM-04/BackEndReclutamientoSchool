@@ -248,3 +248,33 @@ class ContactPerson(models.Model):
     
     def __str__(self):
         return f"{self.name} - {self.client.company_name}"
+
+
+class ClientContract(models.Model):
+    """Modelo para almacenar contratos de clientes"""
+    STATUS_CHOICES = [
+        ('active', 'Activo'),
+        ('expired', 'Expirado'),
+        ('cancelled', 'Cancelado'),
+        ('draft', 'Borrador'),
+    ]
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name='contracts')
+    title = models.CharField(max_length=255, verbose_name='Título del Contrato')
+    description = models.TextField(blank=True, verbose_name='Descripción')
+    file = models.FileField(upload_to='contracts/%Y/%m/', verbose_name='Archivo')
+    original_filename = models.CharField(max_length=255, verbose_name='Nombre original del archivo')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active', verbose_name='Estado')
+    start_date = models.DateField(null=True, blank=True, verbose_name='Fecha de inicio')
+    end_date = models.DateField(null=True, blank=True, verbose_name='Fecha de fin')
+    uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='uploaded_contracts')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Contrato'
+        verbose_name_plural = 'Contratos'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.title} - {self.client.company_name}"

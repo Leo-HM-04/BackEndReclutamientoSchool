@@ -2,7 +2,7 @@
 Admin para la app de Clients
 """
 from django.contrib import admin
-from .models import Client, ContactPerson
+from .models import Client, ContactPerson, ClientContract
 
 
 class ContactPersonInline(admin.TabularInline):
@@ -56,3 +56,13 @@ class ContactPersonAdmin(admin.ModelAdmin):
     list_filter = ['is_primary', 'created_at']
     search_fields = ['name', 'email', 'client__company_name']
     readonly_fields = ['created_at']
+
+
+@admin.register(ClientContract)
+class ClientContractAdmin(admin.ModelAdmin):
+    """Admin para contratos de clientes"""
+
+    list_display = ['title', 'client', 'status', 'start_date', 'end_date', 'uploaded_by', 'created_at']
+    list_filter = ['status', 'created_at']
+    search_fields = ['title', 'description', 'client__company_name']
+    readonly_fields = ['original_filename', 'created_at', 'updated_at']

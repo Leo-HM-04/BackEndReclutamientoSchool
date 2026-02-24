@@ -6,11 +6,12 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
-from .models import Client, ContactPerson
+from .models import Client, ContactPerson, ClientContract
 from .serializers import (
     ClientSerializer,
     ClientCreateSerializer,
-    ContactPersonSerializer
+    ContactPersonSerializer,
+    ClientContractSerializer
 )
 
 # Para calcular progreso de links
@@ -134,3 +135,31 @@ class ContactPersonViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(client_id=client_id)
         
         return queryset
+
+
+class ClientContractViewSet(viewsets.ModelViewSet):
+    """ViewSet para gestión de contratos de clientes"""
+
+    queryset = ClientContract.objects.all()
+    serializer_class = ClientContractSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_fields = ['client', 'status']
+    search_fields = ['title', 'description', 'client__company_name']
+    ordering_fields = ['created_at', 'start_date', 'end_date']
+    ordering = ['-created_at']
+
+    def get_queryset(self):
+        queryset = ClientContract.objects.select_related('client', 'uploaded_by')
+        client_id = self.request.query_params.get('client', None)
+        if client_id:
+            queryset = queryset.filter(client_id=client_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        file = self.request.FILES.get('file')
+        original_filename = file.name if file else ''
+        serializer.save(
+            uploaded_by=self.request.user,
+            original_filename=original_filename
+        )

@@ -2,7 +2,7 @@
 Serializers para la app de Clients
 """
 from rest_framework import serializers
-from .models import Client, ContactPerson
+from .models import Client, ContactPerson, ClientContract
 
 
 class ContactPersonSerializer(serializers.ModelSerializer):
@@ -52,3 +52,28 @@ class ClientCreateSerializer(serializers.ModelSerializer):
             ContactPerson.objects.create(client=client, **contact_data)
         
         return client
+
+
+class ClientContractSerializer(serializers.ModelSerializer):
+    """Serializer para contratos de clientes"""
+    client_name = serializers.CharField(source='client.company_name', read_only=True)
+    uploaded_by_name = serializers.SerializerMethodField()
+    file_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ClientContract
+        fields = '__all__'
+        read_only_fields = ['id', 'original_filename', 'uploaded_by', 'created_at', 'updated_at']
+
+    def get_uploaded_by_name(self, obj):
+        if obj.uploaded_by:
+            return obj.uploaded_by.get_full_name() or obj.uploaded_by.username
+        return None
+
+    def get_file_url(self, obj):
+        request = self.context.get('request')
+        if obj.file and request:
+            return request.build_absolute_uri(obj.file.url)
+        elif obj.file:
+            return obj.file.url
+        return None
