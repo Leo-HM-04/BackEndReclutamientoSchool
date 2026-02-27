@@ -39,8 +39,16 @@ class PDFGenerator:
         self.template = template
         self.page_size = page_size
         self.buffer = BytesIO()
-        self.styles = self._create_styles()
         self.story = []
+        
+        # Colores corporativos (deben inicializarse ANTES de _create_styles)
+        self.primary_color = colors.HexColor('#1a365d')  # Azul oscuro
+        self.secondary_color = colors.HexColor('#2c5282')  # Azul medio
+        self.accent_color = colors.HexColor('#4299e1')  # Azul claro
+        self.text_color = colors.HexColor('#2d3748')  # Gris oscuro
+        
+        # Estilos (dependen de los colores anteriores)
+        self.styles = self._create_styles()
         
         # Configuración del documento
         self.doc = SimpleDocTemplate(
@@ -51,12 +59,6 @@ class PDFGenerator:
             topMargin=1.2*inch,
             bottomMargin=1*inch,
         )
-        
-        # Colores corporativos (pueden ser personalizados por template)
-        self.primary_color = colors.HexColor('#1a365d')  # Azul oscuro
-        self.secondary_color = colors.HexColor('#2c5282')  # Azul medio
-        self.accent_color = colors.HexColor('#4299e1')  # Azul claro
-        self.text_color = colors.HexColor('#2d3748')  # Gris oscuro
         
     def _create_styles(self):
         """Crea y retorna los estilos personalizados"""
