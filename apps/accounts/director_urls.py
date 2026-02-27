@@ -53,6 +53,13 @@ urlpatterns = [
         name='profile-report'
     ),
     
+    # Enviar reporte de perfil por correo al cliente
+    path(
+        'reports/profile/<int:profile_id>/send-email/',
+        director_views.send_profile_report_email,
+        name='profile-report-send-email'
+    ),
+    
     # Candidatos de un perfil
     path(
         'reports/profile/<int:profile_id>/candidates/',
