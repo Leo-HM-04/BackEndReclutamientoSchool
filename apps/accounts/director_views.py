@@ -2745,3 +2745,383 @@ def send_profile_report_email(request, profile_id):
             'message': 'No se pudo enviar el reporte a ningún destinatario',
             'failed': failed,
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+# ════════════════════════════════════════════════════════════════════
+# ENVIAR REPORTE DE CANDIDATO POR CORREO A LOS CLIENTES
+# ════════════════════════════════════════════════════════════════════
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
+def send_candidate_report_email(request, candidate_id):
+    """
+    Envía el reporte de un candidato por correo electrónico a los clientes.
+    Se envía a los contactos de los clientes cuyos perfiles tiene aplicaciones el candidato.
+    
+    POST /api/director/reports/candidate/{id}/send-email/
+    
+    Body (opcional):
+    {
+        "message": "Mensaje personalizado opcional"
+    }
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    try:
+        candidate = Candidate.objects.get(id=candidate_id)
+    except Candidate.DoesNotExist:
+        return Response(
+            {'error': 'Candidato no encontrado'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    custom_message = request.data.get('message', '')
+    
+    # ============================================
+    # RECOPILAR DESTINATARIOS
+    # ============================================
+    recipients = set()
+    
+    # Obtener clientes de los perfiles donde el candidato aplicó
+    applications = CandidateProfile.objects.filter(
+        candidate=candidate
+    ).select_related('profile__client')
+    
+    client_names = set()
+    for app in applications:
+        client = app.profile.client
+        if client.contact_email:
+            recipients.add(client.contact_email)
+            client_names.add(client.company_name)
+        # Contactos adicionales
+        try:
+            from apps.clients.models import ContactPerson
+            for contact in ContactPerson.objects.filter(client=client):
+                if contact.email:
+                    recipients.add(contact.email)
+        except Exception:
+            pass
+    
+    if not recipients:
+        return Response(
+            {'error': 'No se encontraron destinatarios. Los clientes no tienen correos de contacto.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # ============================================
+    # ESTADÍSTICAS PARA EL EMAIL
+    # ============================================
+    total_applications = applications.count()
+    active_apps = applications.exclude(
+        status__in=[CandidateProfile.STATUS_REJECTED]
+    ).count()
+    avg_match = 0
+    match_values = [a.match_percentage for a in applications if a.match_percentage]
+    if match_values:
+        avg_match = sum(match_values) / len(match_values)
+    
+    # ============================================
+    # PREPARAR Y ENVIAR EMAIL
+    # ============================================
+    from django.core.mail import EmailMultiAlternatives
+    from django.template.loader import render_to_string
+    from django.conf import settings as django_settings
+    from email.mime.image import MIMEImage
+    import base64
+    
+    try:
+        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64
+    except ImportError:
+        BAUSEN_LOGO_BASE64 = None
+    
+    from_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'noreply@bausen.mx')
+    bcc_email = getattr(django_settings, 'SYSTEM_BCC_EMAIL', from_email)
+    site_name = getattr(django_settings, 'SITE_NAME', 'Bausen')
+    site_url = getattr(django_settings, 'SITE_URL', 'https://bausen.mx')
+    support_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'soporte@bausen.mx')
+    
+    # Contexto para la plantilla
+    email_context = {
+        'candidate_name': candidate.get_full_name(),
+        'candidate_email': candidate.email,
+        'candidate_phone': candidate.phone or 'No disponible',
+        'current_position': candidate.current_position or 'No especificado',
+        'current_company': candidate.current_company or 'No especificada',
+        'years_experience': candidate.years_of_experience or 0,
+        'education_level': candidate.education_level or 'No especificado',
+        'total_applications': total_applications,
+        'active_applications': active_apps,
+        'avg_match': round(avg_match, 1),
+        'client_names': ', '.join(client_names),
+        'applications_list': [
+            {
+                'profile_title': a.profile.position_title,
+                'client_name': a.profile.client.company_name,
+                'status_display': a.get_status_display(),
+                'match_percentage': a.match_percentage or 0,
+            }
+            for a in applications
+        ],
+        'custom_message': custom_message,
+        'report_date': timezone.now().strftime('%d de %B, %Y'),
+        'bausen_logo_cid': 'bausen_logo',
+        'site_name': site_name,
+        'site_url': site_url,
+        'support_email': support_email,
+        'year': timezone.now().year,
+        'sent_by': request.user.get_full_name() or request.user.email,
+    }
+    
+    try:
+        email_html = render_to_string(
+            'notifications/emails/candidate_report_email.html',
+            email_context
+        )
+    except Exception as e:
+        logger.error(f"Error renderizando plantilla de email de candidato: {e}")
+        return Response(
+            {'error': f'Error al preparar el correo: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+    
+    email_subject = f"Reporte de Candidato: {candidate.get_full_name()}"
+    
+    sent_to = []
+    failed = []
+    
+    for recipient_email in recipients:
+        try:
+            email = EmailMultiAlternatives(
+                subject=email_subject,
+                body=f"Reporte de candidato: {candidate.get_full_name()}. Por favor, visualiza este correo en formato HTML.",
+                from_email=from_email,
+                to=[recipient_email],
+                bcc=[bcc_email]
+            )
+            email.attach_alternative(email_html, "text/html")
+            
+            # Adjuntar logo inline (CID)
+            try:
+                if BAUSEN_LOGO_BASE64 and BAUSEN_LOGO_BASE64.startswith('data:image'):
+                    header, b64data = BAUSEN_LOGO_BASE64.split(',', 1)
+                    img_data = base64.b64decode(b64data)
+                    img = MIMEImage(img_data)
+                    img.add_header('Content-ID', '<bausen_logo>')
+                    img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
+                    email.attach(img)
+            except Exception:
+                pass
+            
+            email.send()
+            sent_to.append(recipient_email)
+            logger.info(f"✅ Reporte de candidato #{candidate_id} enviado a {recipient_email}")
+            
+        except Exception as e:
+            failed.append({'email': recipient_email, 'error': str(e)})
+            logger.error(f"❌ Error enviando reporte de candidato a {recipient_email}: {e}")
+    
+    if sent_to:
+        return Response({
+            'success': True,
+            'message': f'Reporte enviado exitosamente a {len(sent_to)} destinatario(s)',
+            'sent_to': sent_to,
+            'failed': failed,
+        })
+    else:
+        return Response({
+            'success': False,
+            'message': 'No se pudo enviar el reporte a ningún destinatario',
+            'failed': failed,
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+# ════════════════════════════════════════════════════════════════════
+# ENVIAR REPORTE DE CLIENTE POR CORREO
+# ════════════════════════════════════════════════════════════════════
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
+def send_client_report_email(request, client_id):
+    """
+    Envía el reporte de un cliente por correo electrónico al mismo cliente.
+    Se envía al contacto principal y a todos los contactos agregados.
+    
+    POST /api/director/reports/client/{id}/send-email/
+    
+    Body (opcional):
+    {
+        "message": "Mensaje personalizado opcional"
+    }
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    try:
+        client = Client.objects.get(id=client_id)
+    except Client.DoesNotExist:
+        return Response(
+            {'error': 'Cliente no encontrado'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    
+    custom_message = request.data.get('message', '')
+    
+    # ============================================
+    # RECOPILAR DESTINATARIOS
+    # ============================================
+    recipients = set()
+    
+    if client.contact_email:
+        recipients.add(client.contact_email)
+    
+    try:
+        from apps.clients.models import ContactPerson
+        for contact in ContactPerson.objects.filter(client=client):
+            if contact.email:
+                recipients.add(contact.email)
+    except Exception:
+        pass
+    
+    if not recipients:
+        return Response(
+            {'error': 'No se encontraron destinatarios. El cliente no tiene correos de contacto.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # ============================================
+    # ESTADÍSTICAS PARA EL EMAIL
+    # ============================================
+    profiles = Profile.objects.filter(client=client)
+    total_profiles = profiles.count()
+    active_profiles = profiles.exclude(
+        status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
+    ).count()
+    completed_profiles = profiles.filter(status=Profile.STATUS_COMPLETED).count()
+    
+    # Candidatos totales gestionados
+    total_candidates = CandidateProfile.objects.filter(
+        profile__client=client
+    ).count()
+    
+    # Tasa de éxito
+    success_rate = 0
+    if total_profiles > 0:
+        success_rate = round((completed_profiles / total_profiles) * 100, 1)
+    
+    # Perfiles activos con detalles
+    active_profiles_list = profiles.exclude(
+        status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
+    ).order_by('-created_at')[:10]
+    
+    profiles_detail = [
+        {
+            'position_title': p.position_title,
+            'status_display': p.get_status_display(),
+            'priority': p.get_priority_display(),
+            'candidates_count': CandidateProfile.objects.filter(profile=p).count(),
+            'days_open': (timezone.now() - p.created_at).days,
+        }
+        for p in active_profiles_list
+    ]
+    
+    # ============================================
+    # PREPARAR Y ENVIAR EMAIL
+    # ============================================
+    from django.core.mail import EmailMultiAlternatives
+    from django.template.loader import render_to_string
+    from django.conf import settings as django_settings
+    from email.mime.image import MIMEImage
+    import base64
+    
+    try:
+        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64
+    except ImportError:
+        BAUSEN_LOGO_BASE64 = None
+    
+    from_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'noreply@bausen.mx')
+    bcc_email = getattr(django_settings, 'SYSTEM_BCC_EMAIL', from_email)
+    site_name = getattr(django_settings, 'SITE_NAME', 'Bausen')
+    site_url = getattr(django_settings, 'SITE_URL', 'https://bausen.mx')
+    support_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'soporte@bausen.mx')
+    
+    email_context = {
+        'client_name': client.company_name,
+        'contact_name': client.contact_name,
+        'industry': client.industry or 'No especificada',
+        'total_profiles': total_profiles,
+        'active_profiles': active_profiles,
+        'completed_profiles': completed_profiles,
+        'total_candidates': total_candidates,
+        'success_rate': success_rate,
+        'profiles_detail': profiles_detail,
+        'custom_message': custom_message,
+        'report_date': timezone.now().strftime('%d de %B, %Y'),
+        'bausen_logo_cid': 'bausen_logo',
+        'site_name': site_name,
+        'site_url': site_url,
+        'support_email': support_email,
+        'year': timezone.now().year,
+        'sent_by': request.user.get_full_name() or request.user.email,
+    }
+    
+    try:
+        email_html = render_to_string(
+            'notifications/emails/client_report_email.html',
+            email_context
+        )
+    except Exception as e:
+        logger.error(f"Error renderizando plantilla de email de cliente: {e}")
+        return Response(
+            {'error': f'Error al preparar el correo: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+    
+    email_subject = f"Reporte de Cliente: {client.company_name}"
+    
+    sent_to = []
+    failed = []
+    
+    for recipient_email in recipients:
+        try:
+            email = EmailMultiAlternatives(
+                subject=email_subject,
+                body=f"Reporte de cliente: {client.company_name}. Por favor, visualiza este correo en formato HTML.",
+                from_email=from_email,
+                to=[recipient_email],
+                bcc=[bcc_email]
+            )
+            email.attach_alternative(email_html, "text/html")
+            
+            try:
+                if BAUSEN_LOGO_BASE64 and BAUSEN_LOGO_BASE64.startswith('data:image'):
+                    header, b64data = BAUSEN_LOGO_BASE64.split(',', 1)
+                    img_data = base64.b64decode(b64data)
+                    img = MIMEImage(img_data)
+                    img.add_header('Content-ID', '<bausen_logo>')
+                    img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
+                    email.attach(img)
+            except Exception:
+                pass
+            
+            email.send()
+            sent_to.append(recipient_email)
+            logger.info(f"✅ Reporte de cliente #{client_id} enviado a {recipient_email}")
+            
+        except Exception as e:
+            failed.append({'email': recipient_email, 'error': str(e)})
+            logger.error(f"❌ Error enviando reporte de cliente a {recipient_email}: {e}")
+    
+    if sent_to:
+        return Response({
+            'success': True,
+            'message': f'Reporte enviado exitosamente a {len(sent_to)} destinatario(s)',
+            'sent_to': sent_to,
+            'failed': failed,
+        })
+    else:
+        return Response({
+            'success': False,
+            'message': 'No se pudo enviar el reporte a ningún destinatario',
+            'failed': failed,
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

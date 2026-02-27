@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reporte de Candidato - {{ candidate_name }}</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f5f5f5;">
+    
+    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f5f5f5; padding: 40px 20px;">
+        <tr>
+            <td align="center">
+                
+                <table width="600" cellpadding="0" cellspacing="0" border="0" style="background-color: #ffffff; border-radius: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08); max-width: 600px; overflow: hidden;">
+                    
+                    <!-- Header con Logo -->
+                    <tr>
+                        <td style="background-color: #ffffff; padding: 30px 40px; text-align: center; border-bottom: 1px solid #e5e5e5;">
+                            <img src="cid:{{ bausen_logo_cid }}" alt="{{ site_name }}" style="max-width: 220px; height: auto; display: block; margin: 0 auto;" />
+                            <div style="font-size: 13px; color: #666666; margin-top: 8px;">
+                                Sistema de Gestión de Reclutamiento
+                            </div>
+                        </td>
+                    </tr>
+                    
+                    <!-- Banner naranja del candidato -->
+                    <tr>
+                        <td style="background: linear-gradient(135deg, #C2410C 0%, #EA580C 50%, #F97316 100%); padding: 32px 40px; text-align: center;">
+                            <div style="font-size: 13px; color: rgba(255,255,255,0.8); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px;">
+                                Reporte de Candidato
+                            </div>
+                            <div style="font-size: 26px; font-weight: 700; color: #ffffff; margin-bottom: 8px;">
+                                {{ candidate_name }}
+                            </div>
+                            <div style="font-size: 15px; color: rgba(255,255,255,0.9);">
+                                {{ current_position }} · {{ current_company }}
+                            </div>
+                            <div style="margin-top: 16px;">
+                                <span style="display: inline-block; background: rgba(255,255,255,0.2); color: #ffffff; padding: 4px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; margin: 0 4px;">
+                                    {{ total_applications }} aplicaciones
+                                </span>
+                                <span style="display: inline-block; background: rgba(255,255,255,0.2); color: #ffffff; padding: 4px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; margin: 0 4px;">
+                                    {{ years_experience }} años exp.
+                                </span>
+                                <span style="display: inline-block; background: rgba(255,255,255,0.2); color: #ffffff; padding: 4px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; margin: 0 4px;">
+                                    Match prom. {{ avg_match }}%
+                                </span>
+                            </div>
+                        </td>
+                    </tr>
+                    
+                    <!-- Saludo -->
+                    <tr>
+                        <td style="padding: 32px 40px 16px 40px;">
+                            <p style="font-size: 14px; color: #4a4a4a; line-height: 1.6; margin: 0;">
+                                Le compartimos el reporte del candidato <strong>{{ candidate_name }}</strong> 
+                                con sus aplicaciones a los perfiles de reclutamiento activos.
+                            </p>
+                            {% if custom_message %}
+                            <div style="background-color: #FFF7ED; border-left: 4px solid #F97316; padding: 12px 16px; margin-top: 16px; border-radius: 0 8px 8px 0;">
+                                <p style="font-size: 13px; color: #C2410C; margin: 0; font-style: italic;">
+                                    {{ custom_message }}
+                                </p>
+                            </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    
+                    <!-- Información de contacto -->
+                    <tr>
+                        <td style="padding: 0 40px 24px 40px;">
+                            <div style="font-size: 14px; font-weight: 700; color: #1a1a1a; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.5px;">
+                                Información del Candidato
+                            </div>
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border: 1px solid #E5E7EB; border-radius: 8px; overflow: hidden;">
+                                <tr>
+                                    <td style="padding: 10px 16px; background-color: #F9FAFB; border-bottom: 1px solid #E5E7EB; width: 40%;">
+                                        <span style="font-size: 12px; color: #6B7280; font-weight: 600;">Email</span>
+                                    </td>
+                                    <td style="padding: 10px 16px; border-bottom: 1px solid #E5E7EB;">
+                                        <span style="font-size: 13px; color: #1a1a1a;">{{ candidate_email }}</span>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 10px 16px; background-color: #F9FAFB; border-bottom: 1px solid #E5E7EB;">
+                                        <span style="font-size: 12px; color: #6B7280; font-weight: 600;">Teléfono</span>
+                                    </td>
+                                    <td style="padding: 10px 16px; border-bottom: 1px solid #E5E7EB;">
+                                        <span style="font-size: 13px; color: #1a1a1a;">{{ candidate_phone }}</span>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 10px 16px; background-color: #F9FAFB; border-bottom: 1px solid #E5E7EB;">
+                                        <span style="font-size: 12px; color: #6B7280; font-weight: 600;">Educación</span>
+                                    </td>
+                                    <td style="padding: 10px 16px; border-bottom: 1px solid #E5E7EB;">
+                                        <span style="font-size: 13px; color: #1a1a1a;">{{ education_level }}</span>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 10px 16px; background-color: #F9FAFB;">
+                                        <span style="font-size: 12px; color: #6B7280; font-weight: 600;">Fecha del Reporte</span>
+                                    </td>
+                                    <td style="padding: 10px 16px;">
+                                        <span style="font-size: 13px; color: #1a1a1a;">{{ report_date }}</span>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    
+                    <!-- KPIs -->
+                    <tr>
+                        <td style="padding: 0 40px 24px 40px;">
+                            <div style="font-size: 14px; font-weight: 700; color: #1a1a1a; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.5px;">
+                                Resumen de Aplicaciones
+                            </div>
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                                <tr>
+                                    <td width="31%" style="text-align: center; padding: 16px 8px; background-color: #FFF7ED; border-radius: 8px;">
+                                        <div style="font-size: 28px; font-weight: 700; color: #EA580C;">{{ total_applications }}</div>
+                                        <div style="font-size: 11px; color: #6B7280; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px;">Total</div>
+                                    </td>
+                                    <td width="3%"></td>
+                                    <td width="31%" style="text-align: center; padding: 16px 8px; background-color: #ECFDF5; border-radius: 8px;">
+                                        <div style="font-size: 28px; font-weight: 700; color: #059669;">{{ active_applications }}</div>
+                                        <div style="font-size: 11px; color: #6B7280; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px;">Activas</div>
+                                    </td>
+                                    <td width="3%"></td>
+                                    <td width="31%" style="text-align: center; padding: 16px 8px; background-color: #EFF6FF; border-radius: 8px;">
+                                        <div style="font-size: 28px; font-weight: 700; color: #1E40AF;">{{ avg_match }}%</div>
+                                        <div style="font-size: 11px; color: #6B7280; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px;">Match Prom.</div>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    
+                    <!-- Lista de aplicaciones -->
+                    {% if applications_list %}
+                    <tr>
+                        <td style="padding: 0 40px 24px 40px;">
+                            <div style="font-size: 14px; font-weight: 700; color: #1a1a1a; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.5px;">
+                                Aplicaciones a Perfiles
+                            </div>
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border: 1px solid #E5E7EB; border-radius: 8px; overflow: hidden;">
+                                <tr style="background-color: #F9FAFB;">
+                                    <td style="padding: 8px 12px; font-size: 11px; color: #6B7280; font-weight: 600; text-transform: uppercase; border-bottom: 1px solid #E5E7EB;">Posición</td>
+                                    <td style="padding: 8px 12px; font-size: 11px; color: #6B7280; font-weight: 600; text-transform: uppercase; border-bottom: 1px solid #E5E7EB;">Estatus</td>
+                                    <td style="padding: 8px 12px; font-size: 11px; color: #6B7280; font-weight: 600; text-transform: uppercase; border-bottom: 1px solid #E5E7EB; text-align: center;">Match</td>
+                                </tr>
+                                {% for app in applications_list %}
+                                <tr>
+                                    <td style="padding: 10px 12px; border-bottom: 1px solid #F3F4F6;">
+                                        <div style="font-size: 13px; color: #1a1a1a; font-weight: 600;">{{ app.profile_title }}</div>
+                                        <div style="font-size: 11px; color: #9CA3AF;">{{ app.client_name }}</div>
+                                    </td>
+                                    <td style="padding: 10px 12px; border-bottom: 1px solid #F3F4F6;">
+                                        <span style="font-size: 12px; color: #4B5563;">{{ app.status_display }}</span>
+                                    </td>
+                                    <td style="padding: 10px 12px; border-bottom: 1px solid #F3F4F6; text-align: center;">
+                                        <span style="font-size: 13px; font-weight: 700; color: #1E40AF;">{{ app.match_percentage }}%</span>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </table>
+                        </td>
+                    </tr>
+                    {% endif %}
+                    
+                    <!-- Nota -->
+                    <tr>
+                        <td style="padding: 0 40px 32px 40px;">
+                            <div style="background-color: #FFF7ED; border: 1px solid #FED7AA; border-radius: 8px; padding: 16px 20px; text-align: center;">
+                                <p style="font-size: 13px; color: #9A3412; margin: 0; font-weight: 600;">
+                                    📋 Para más detalles, puede consultar el reporte completo en la plataforma
+                                </p>
+                            </div>
+                        </td>
+                    </tr>
+                    
+                    <!-- Enviado por -->
+                    <tr>
+                        <td style="padding: 0 40px 24px 40px;">
+                            <p style="font-size: 12px; color: #9CA3AF; margin: 0; text-align: center;">
+                                Reporte enviado por <strong>{{ sent_by }}</strong>
+                            </p>
+                        </td>
+                    </tr>
+                    
+                    <!-- Footer -->
+                    <tr>
+                        <td style="background-color: #0052CC; padding: 28px 40px; text-align: center; color: #ffffff;">
+                            <img src="cid:{{ bausen_logo_cid }}" alt="{{ site_name }}" style="max-width: 180px; height: auto; display: block; margin: 0 auto 12px auto; filter: invert(100%);" />
+                            <p style="font-size: 12px; color: #E0E0E0; margin: 8px 0; line-height: 1.5;">
+                                Si tienes alguna pregunta, no dudes en contactarnos.
+                            </p>
+                            <div style="margin: 12px 0;">
+                                <a href="{{ site_url }}" style="color: #ffffff; text-decoration: none; margin: 0 10px; font-size: 12px;">Portal Web</a>
+                                <span style="color: #ffffff; margin: 0 5px;">•</span>
+                                <a href="mailto:{{ support_email }}" style="color: #ffffff; text-decoration: none; margin: 0 10px; font-size: 12px;">Soporte</a>
+                            </div>
+                            <p style="font-size: 11px; color: #B3D4FF; margin-top: 12px;">
+                                Copyright © {{ year }} {{ site_name }}. Todos los derechos reservados.
+                            </p>
+                        </td>
+                    </tr>
+                    
+                </table>
+                
+                <table width="600" cellpadding="0" cellspacing="0" border="0" style="margin-top: 16px; max-width: 600px;">
+                    <tr>
+                        <td style="text-align: center; padding: 0 20px;">
+                            <p style="font-size: 11px; color: #999999; line-height: 1.5; margin: 0;">
+                                Has recibido este correo porque eres parte del proceso de reclutamiento.<br>
+                                Este es un mensaje automático, por favor no respondas directamente a este correo.
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+                
+            </td>
+        </tr>
+    </table>
+    
+</body>
+</html>

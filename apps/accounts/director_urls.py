@@ -81,11 +81,25 @@ urlpatterns = [
         name='candidate-full-report'
     ),
     
+    # Enviar reporte de candidato por correo
+    path(
+        'reports/candidate/<int:candidate_id>/send-email/',
+        director_views.send_candidate_report_email,
+        name='candidate-report-send-email'
+    ),
+    
     # Reporte completo de cliente
     path(
         'reports/client/<int:client_id>/',
         director_views.client_full_report,
         name='client-full-report'
+    ),
+    
+    # Enviar reporte de cliente por correo
+    path(
+        'reports/client/<int:client_id>/send-email/',
+        director_views.send_client_report_email,
+        name='client-report-send-email'
     ),
     
     # Acciones pendientes
