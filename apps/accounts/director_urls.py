@@ -102,6 +102,13 @@ urlpatterns = [
         name='client-report-send-email'
     ),
     
+    # Enviar reporte consolidado por correo
+    path(
+        'reports/consolidated/send-email/',
+        director_views.send_consolidated_report_email,
+        name='consolidated-report-send-email'
+    ),
+    
     # Acciones pendientes
     path(
         'pending-actions/',

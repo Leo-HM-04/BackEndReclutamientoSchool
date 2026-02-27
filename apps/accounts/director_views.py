@@ -3155,3 +3155,274 @@ def send_client_report_email(request, client_id):
             'message': 'No se pudo enviar el reporte a ningún destinatario',
             'failed': failed,
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+# ════════════════════════════════════════════════════════════════════
+# ENVIAR REPORTE CONSOLIDADO POR CORREO A LOS CLIENTES
+# ════════════════════════════════════════════════════════════════════
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
+@parser_classes_decorator([MultiPartParser, FormParser, JSONParser])
+def send_consolidated_report_email(request):
+    """
+    Envía el reporte consolidado por correo electrónico a los clientes relevantes.
+    Determina destinatarios según el filtro aplicado:
+    - filter_type='client' o 'client_profile' → envía al cliente específico
+    - filter_type='profile' → envía al cliente del perfil
+    - filter_type='all' → envía a todos los clientes con perfiles activos
+    
+    POST /api/director/reports/consolidated/send-email/
+    
+    Body (multipart):
+    - pdf_file: archivo PDF adjunto (requerido)
+    - filter_type: 'all' | 'client' | 'profile' | 'client_profile'
+    - client_id: ID del cliente (opcional)
+    - profile_id: ID del perfil (opcional)
+    - message: Mensaje personalizado (opcional)
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    from apps.clients.models import Client
+    
+    filter_type = request.data.get('filter_type', 'all')
+    client_id_param = request.data.get('client_id')
+    profile_id_param = request.data.get('profile_id')
+    custom_message = request.data.get('message', '')
+    
+    # ============================================
+    # OBTENER PDF DEL FRONTEND
+    # ============================================
+    pdf_file = request.FILES.get('pdf_file')
+    if not pdf_file:
+        return Response(
+            {'error': 'No se recibió el archivo PDF.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    pdf_content = pdf_file.read()
+    pdf_filename = pdf_file.name or f"Reporte_Consolidado_{timezone.now().strftime('%Y%m%d')}.pdf"
+    
+    # ============================================
+    # DETERMINAR DESTINATARIOS SEGÚN FILTRO
+    # ============================================
+    recipients = set()
+    client_names = []
+    
+    if filter_type in ('client', 'client_profile') and client_id_param:
+        try:
+            client = Client.objects.get(id=client_id_param)
+            if client.contact_email:
+                recipients.add(client.contact_email)
+            client_names.append(client.company_name)
+            try:
+                from apps.clients.models import ContactPerson
+                for contact in ContactPerson.objects.filter(client=client):
+                    if contact.email:
+                        recipients.add(contact.email)
+            except Exception:
+                pass
+        except Client.DoesNotExist:
+            return Response({'error': 'Cliente no encontrado'}, status=status.HTTP_404_NOT_FOUND)
+    
+    elif filter_type == 'profile' and profile_id_param:
+        try:
+            profile = Profile.objects.select_related('client').get(id=profile_id_param)
+            client = profile.client
+            if client and client.contact_email:
+                recipients.add(client.contact_email)
+                client_names.append(client.company_name)
+            try:
+                from apps.clients.models import ContactPerson
+                for contact in ContactPerson.objects.filter(client=client):
+                    if contact.email:
+                        recipients.add(contact.email)
+            except Exception:
+                pass
+        except Profile.DoesNotExist:
+            return Response({'error': 'Perfil no encontrado'}, status=status.HTTP_404_NOT_FOUND)
+    
+    else:
+        # filter_type='all' → enviar a todos los clientes con perfiles activos
+        active_client_ids = Profile.objects.filter(
+            status__in=['active', 'approved', 'in_progress', 'candidates_found', 'in_evaluation', 'in_interview']
+        ).values_list('client_id', flat=True).distinct()
+        
+        clients_qs = Client.objects.filter(id__in=active_client_ids)
+        for c in clients_qs:
+            if c.contact_email:
+                recipients.add(c.contact_email)
+                client_names.append(c.company_name)
+            try:
+                from apps.clients.models import ContactPerson
+                for contact in ContactPerson.objects.filter(client=c):
+                    if contact.email:
+                        recipients.add(contact.email)
+            except Exception:
+                pass
+    
+    if not recipients:
+        return Response(
+            {'error': 'No se encontraron destinatarios. Los clientes no tienen correos de contacto.'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    # ============================================
+    # ESTADÍSTICAS GLOBALES PARA EL EMAIL
+    # ============================================
+    total_profiles = Profile.objects.count()
+    active_profiles = Profile.objects.filter(
+        status__in=['active', 'approved', 'in_progress', 'candidates_found', 'in_evaluation', 'in_interview']
+    ).count()
+    completed_profiles = Profile.objects.filter(status='completed').count()
+    total_candidates = CandidateProfile.objects.count()
+    hired_candidates = CandidateProfile.objects.filter(status=CandidateProfile.STATUS_ACCEPTED).count()
+    total_clients_count = Client.objects.count()
+    success_rate = round((completed_profiles / total_profiles * 100)) if total_profiles > 0 else 0
+    
+    # ============================================
+    # PREPARAR Y ENVIAR EMAIL
+    # ============================================
+    from django.core.mail import EmailMultiAlternatives
+    from django.template.loader import render_to_string
+    from django.conf import settings as django_settings
+    from email.mime.image import MIMEImage
+    import base64
+    
+    try:
+        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64
+    except ImportError:
+        BAUSEN_LOGO_BASE64 = None
+    
+    from_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'noreply@bausen.mx')
+    bcc_email = getattr(django_settings, 'SYSTEM_BCC_EMAIL', from_email)
+    site_name = getattr(django_settings, 'SITE_NAME', 'Bausen')
+    site_url = getattr(django_settings, 'SITE_URL', 'https://bausen.mx')
+    support_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'soporte@bausen.mx')
+    
+    # Determinar etiqueta de filtro
+    filter_label = 'General'
+    if filter_type == 'client' and client_names:
+        filter_label = f'Cliente: {client_names[0]}'
+    elif filter_type == 'profile' and profile_id_param:
+        try:
+            p = Profile.objects.get(id=profile_id_param)
+            filter_label = f'Perfil: {p.position_title}'
+        except Profile.DoesNotExist:
+            filter_label = 'Perfil específico'
+    elif filter_type == 'client_profile' and client_names and profile_id_param:
+        try:
+            p = Profile.objects.get(id=profile_id_param)
+            filter_label = f'{client_names[0]} - {p.position_title}'
+        except Profile.DoesNotExist:
+            filter_label = client_names[0] if client_names else 'General'
+    
+    email_context = {
+        'filter_label': filter_label,
+        'filter_type': filter_type,
+        'total_profiles': total_profiles,
+        'active_profiles': active_profiles,
+        'completed_profiles': completed_profiles,
+        'total_candidates': total_candidates,
+        'hired_candidates': hired_candidates,
+        'total_clients': total_clients_count,
+        'success_rate': success_rate,
+        'custom_message': custom_message,
+        'report_date': timezone.now().strftime('%d de %B, %Y'),
+        'bausen_logo_cid': 'bausen_logo',
+        'site_name': site_name,
+        'site_url': site_url,
+        'support_email': support_email,
+        'year': timezone.now().year,
+        'sent_by': request.user.get_full_name() or request.user.email,
+    }
+    
+    try:
+        email_html = render_to_string(
+            'notifications/emails/consolidated_report_email.html',
+            email_context
+        )
+    except Exception as e:
+        logger.error(f"Error renderizando plantilla de email consolidado: {e}")
+        return Response(
+            {'error': f'Error al preparar el correo: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+    
+    email_subject = f"Reporte Consolidado de Reclutamiento - {filter_label}"
+    
+    sent_to = []
+    failed = []
+    
+    for recipient_email in recipients:
+        try:
+            email = EmailMultiAlternatives(
+                subject=email_subject,
+                body=f"Reporte Consolidado de Reclutamiento. Por favor, visualiza este correo en formato HTML.",
+                from_email=from_email,
+                to=[recipient_email],
+                bcc=[bcc_email]
+            )
+            email.attach_alternative(email_html, "text/html")
+            email.attach(pdf_filename, pdf_content, 'application/pdf')
+            
+            try:
+                if BAUSEN_LOGO_BASE64 and BAUSEN_LOGO_BASE64.startswith('data:image'):
+                    header, b64data = BAUSEN_LOGO_BASE64.split(',', 1)
+                    img_data = base64.b64decode(b64data)
+                    img = MIMEImage(img_data)
+                    img.add_header('Content-ID', '<bausen_logo>')
+                    img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
+                    email.attach(img)
+            except Exception:
+                pass
+            
+            email.send()
+            sent_to.append(recipient_email)
+            
+            try:
+                from apps.notifications.models import EmailLog
+                EmailLog.objects.create(
+                    recipient=recipient_email,
+                    subject=email_subject,
+                    body_text=f"Reporte Consolidado: {filter_label}",
+                    body_html=email_html,
+                    status='sent',
+                    sent_at=timezone.now()
+                )
+            except Exception:
+                pass
+            
+            logger.info(f"✅ Reporte consolidado enviado a {recipient_email}")
+            
+        except Exception as e:
+            failed.append({'email': recipient_email, 'error': str(e)})
+            logger.error(f"❌ Error enviando reporte consolidado a {recipient_email}: {e}")
+            
+            try:
+                from apps.notifications.models import EmailLog
+                EmailLog.objects.create(
+                    recipient=recipient_email,
+                    subject=email_subject,
+                    body_text='',
+                    body_html='',
+                    status='failed',
+                    error_message=str(e)
+                )
+            except Exception:
+                pass
+    
+    if sent_to:
+        return Response({
+            'success': True,
+            'message': f'Reporte consolidado enviado exitosamente a {len(sent_to)} destinatario(s)',
+            'sent_to': sent_to,
+            'failed': failed,
+        })
+    else:
+        return Response({
+            'success': False,
+            'message': 'No se pudo enviar el reporte a ningún destinatario',
+            'failed': failed,
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
