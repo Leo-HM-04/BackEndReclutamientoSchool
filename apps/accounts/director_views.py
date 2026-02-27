@@ -4,9 +4,10 @@ Incluye dashboard, reportes, analytics y métricas
 Supervisores tienen acceso de solo lectura a estas vistas
 """
 from rest_framework import viewsets, status
-from rest_framework.decorators import api_view, permission_classes, action
+from rest_framework.decorators import api_view, permission_classes, action, parser_classes as parser_classes_decorator
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.db.models import Count, Q, Avg, F, Sum, Max, Min
 from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
@@ -2508,6 +2509,7 @@ def dashboard_analytics_trends(request):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated, IsSupervisorOrAbove])
+@parser_classes_decorator([MultiPartParser, FormParser, JSONParser])
 def send_profile_report_email(request, profile_id):
     """
     Envía el reporte de un perfil por correo electrónico al cliente.
@@ -2563,18 +2565,17 @@ def send_profile_report_email(request, profile_id):
         )
     
     # ============================================
-    # GENERAR PDF
+    # OBTENER PDF DEL FRONTEND
     # ============================================
-    try:
-        from apps.documents.pdf_generator import generate_profile_pdf
-        pdf_buffer = generate_profile_pdf(profile)
-        pdf_filename = f"Reporte_Perfil_{profile.position_title.replace(' ', '_')}_{timezone.now().strftime('%Y%m%d')}.pdf"
-    except Exception as e:
-        logger.error(f"Error generando PDF para perfil #{profile_id}: {e}")
+    pdf_file = request.FILES.get('pdf_file')
+    if not pdf_file:
         return Response(
-            {'error': f'Error al generar el PDF del reporte: {str(e)}'},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            {'error': 'No se recibió el archivo PDF.'},
+            status=status.HTTP_400_BAD_REQUEST
         )
+    
+    pdf_content = pdf_file.read()
+    pdf_filename = pdf_file.name or f"Reporte_Perfil_{profile.position_title.replace(' ', '_')}_{timezone.now().strftime('%Y%m%d')}.pdf"
     
     # ============================================
     # ESTADÍSTICAS PARA EL EMAIL
@@ -2680,8 +2681,7 @@ def send_profile_report_email(request, profile_id):
             email.attach_alternative(email_html, "text/html")
             
             # Adjuntar PDF
-            pdf_buffer.seek(0)
-            email.attach(pdf_filename, pdf_buffer.read(), 'application/pdf')
+            email.attach(pdf_filename, pdf_content, 'application/pdf')
             
             # Adjuntar logo inline (CID)
             try:
@@ -2753,6 +2753,7 @@ def send_profile_report_email(request, profile_id):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated, IsSupervisorOrAbove])
+@parser_classes_decorator([MultiPartParser, FormParser, JSONParser])
 def send_candidate_report_email(request, candidate_id):
     """
     Envía el reporte de un candidato por correo electrónico a los clientes.
@@ -2808,6 +2809,16 @@ def send_candidate_report_email(request, candidate_id):
             {'error': 'No se encontraron destinatarios. Los clientes no tienen correos de contacto.'},
             status=status.HTTP_400_BAD_REQUEST
         )
+    
+    # ============================================
+    # OBTENER PDF DEL FRONTEND
+    # ============================================
+    pdf_file = request.FILES.get('pdf_file')
+    pdf_content = None
+    pdf_filename = None
+    if pdf_file:
+        pdf_content = pdf_file.read()
+        pdf_filename = pdf_file.name or f"Reporte_Candidato_{candidate.get_full_name().replace(' ', '_')}_{timezone.now().strftime('%Y%m%d')}.pdf"
     
     # ============================================
     # ESTADÍSTICAS PARA EL EMAIL
@@ -2901,6 +2912,10 @@ def send_candidate_report_email(request, candidate_id):
             )
             email.attach_alternative(email_html, "text/html")
             
+            # Adjuntar PDF si se recibió
+            if pdf_content and pdf_filename:
+                email.attach(pdf_filename, pdf_content, 'application/pdf')
+            
             # Adjuntar logo inline (CID)
             try:
                 if BAUSEN_LOGO_BASE64 and BAUSEN_LOGO_BASE64.startswith('data:image'):
@@ -2942,6 +2957,7 @@ def send_candidate_report_email(request, candidate_id):
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated, IsSupervisorOrAbove])
+@parser_classes_decorator([MultiPartParser, FormParser, JSONParser])
 def send_client_report_email(request, client_id):
     """
     Envía el reporte de un cliente por correo electrónico al mismo cliente.
@@ -2988,6 +3004,16 @@ def send_client_report_email(request, client_id):
             {'error': 'No se encontraron destinatarios. El cliente no tiene correos de contacto.'},
             status=status.HTTP_400_BAD_REQUEST
         )
+    
+    # ============================================
+    # OBTENER PDF DEL FRONTEND
+    # ============================================
+    pdf_file = request.FILES.get('pdf_file')
+    pdf_content = None
+    pdf_filename = None
+    if pdf_file:
+        pdf_content = pdf_file.read()
+        pdf_filename = pdf_file.name or f"Reporte_Cliente_{client.company_name.replace(' ', '_')}_{timezone.now().strftime('%Y%m%d')}.pdf"
     
     # ============================================
     # ESTADÍSTICAS PARA EL EMAIL
@@ -3092,6 +3118,10 @@ def send_client_report_email(request, client_id):
                 bcc=[bcc_email]
             )
             email.attach_alternative(email_html, "text/html")
+            
+            # Adjuntar PDF si se recibió
+            if pdf_content and pdf_filename:
+                email.attach(pdf_filename, pdf_content, 'application/pdf')
             
             try:
                 if BAUSEN_LOGO_BASE64 and BAUSEN_LOGO_BASE64.startswith('data:image'):
