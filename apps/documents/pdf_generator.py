@@ -366,9 +366,21 @@ class ProfilePDFGenerator(PDFGenerator):
         self.add_heading("Detalles de la Posición")
         self.add_paragraph(f"<b>Posición:</b> {profile.position_title}")
         self.add_paragraph(f"<b>Departamento:</b> {profile.department or 'No especificado'}")
-        self.add_paragraph(f"<b>Nivel:</b> {profile.get_level_display()}")
-        self.add_paragraph(f"<b>Tipo de contrato:</b> {profile.get_contract_type_display()}")
-        self.add_paragraph(f"<b>Modalidad:</b> {profile.get_work_modality_display()}")
+        
+        # Modalidad de trabajo
+        if profile.is_remote:
+            modalidad = 'Remoto'
+        elif profile.is_hybrid:
+            modalidad = 'Híbrido'
+        else:
+            modalidad = 'Presencial'
+        self.add_paragraph(f"<b>Modalidad:</b> {modalidad}")
+        
+        # Ubicación
+        self.add_paragraph(f"<b>Ubicación:</b> {profile.location_city}, {profile.location_state}")
+        
+        # Tipo de servicio
+        self.add_paragraph(f"<b>Tipo de servicio:</b> {profile.get_service_type_display()}")
         self.add_spacer()
         
         # Rango salarial
@@ -379,62 +391,72 @@ class ProfilePDFGenerator(PDFGenerator):
             )
         
         # Descripción del puesto
-        if profile.job_description:
+        if profile.position_description:
             self.add_heading("Descripción del Puesto")
-            self.add_paragraph(profile.job_description)
-            self.add_spacer()
-        
-        # Responsabilidades
-        if profile.responsibilities:
-            self.add_heading("Responsabilidades Principales")
-            responsibilities = profile.responsibilities.split('\n') if isinstance(profile.responsibilities, str) else profile.responsibilities
-            self.add_bullet_list([r.strip() for r in responsibilities if r.strip()])
+            self.add_paragraph(profile.position_description)
             self.add_spacer()
         
         # Requisitos
         self.add_heading("Requisitos")
         
         # Educación
-        self.add_paragraph(f"<b>Educación requerida:</b> {profile.get_education_level_display()}")
-        if profile.required_degrees:
-            self.add_paragraph(f"<b>Carreras:</b> {profile.required_degrees}")
+        if profile.education_level:
+            self.add_paragraph(f"<b>Nivel de estudios:</b> {profile.education_level}")
         
         # Experiencia
-        if profile.years_experience_min or profile.years_experience_max:
-            exp_text = "Experiencia: "
-            if profile.years_experience_min and profile.years_experience_max:
-                exp_text += f"{profile.years_experience_min} - {profile.years_experience_max} años"
-            elif profile.years_experience_min:
-                exp_text += f"Mínimo {profile.years_experience_min} años"
+        if profile.years_experience:
+            self.add_paragraph(f"<b>Experiencia requerida:</b> {profile.years_experience} años")
+        
+        # Rango de edad
+        if profile.age_min or profile.age_max:
+            if profile.age_min and profile.age_max:
+                self.add_paragraph(f"<b>Rango de edad:</b> {profile.age_min} - {profile.age_max} años")
+            elif profile.age_min:
+                self.add_paragraph(f"<b>Edad mínima:</b> {profile.age_min} años")
             else:
-                exp_text += f"Máximo {profile.years_experience_max} años"
-            self.add_paragraph(f"<b>{exp_text}</b>")
+                self.add_paragraph(f"<b>Edad máxima:</b> {profile.age_max} años")
         
         # Idiomas
-        if profile.required_languages:
-            langs = ', '.join([f"{lang['language']} ({lang['level']})" for lang in profile.required_languages])
-            self.add_paragraph(f"<b>Idiomas:</b> {langs}")
+        if profile.languages:
+            try:
+                langs = ', '.join([f"{lang.get('language', lang.get('name', ''))} ({lang.get('level', '')})" for lang in profile.languages])
+                self.add_paragraph(f"<b>Idiomas:</b> {langs}")
+            except (TypeError, AttributeError):
+                self.add_paragraph(f"<b>Idiomas:</b> {profile.languages}")
         
         self.add_spacer()
         
         # Habilidades técnicas
         if profile.technical_skills:
             self.add_heading("Habilidades Técnicas Requeridas", level=2)
-            skills = [skill['skill'] for skill in profile.technical_skills]
+            try:
+                skills = [skill.get('skill', skill.get('name', str(skill))) if isinstance(skill, dict) else str(skill) for skill in profile.technical_skills]
+            except (TypeError, AttributeError):
+                skills = [str(profile.technical_skills)]
             self.add_bullet_list(skills)
             self.add_spacer()
         
         # Habilidades blandas
         if profile.soft_skills:
             self.add_heading("Habilidades Blandas", level=2)
-            soft_skills = [skill['skill'] for skill in profile.soft_skills]
+            try:
+                soft_skills = [skill.get('skill', skill.get('name', str(skill))) if isinstance(skill, dict) else str(skill) for skill in profile.soft_skills]
+            except (TypeError, AttributeError):
+                soft_skills = [str(profile.soft_skills)]
             self.add_bullet_list(soft_skills)
+            self.add_spacer()
+        
+        # Requisitos adicionales
+        if profile.additional_requirements:
+            self.add_heading("Requisitos Adicionales")
+            reqs = profile.additional_requirements.split('\n') if isinstance(profile.additional_requirements, str) else [str(profile.additional_requirements)]
+            self.add_bullet_list([r.strip() for r in reqs if r.strip()])
             self.add_spacer()
         
         # Beneficios
         if profile.benefits:
             self.add_heading("Beneficios Ofrecidos")
-            benefits = profile.benefits.split('\n') if isinstance(profile.benefits, str) else profile.benefits
+            benefits = profile.benefits.split('\n') if isinstance(profile.benefits, str) else [str(profile.benefits)]
             self.add_bullet_list([b.strip() for b in benefits if b.strip()])
         
         # Página de resumen
@@ -443,7 +465,7 @@ class ProfilePDFGenerator(PDFGenerator):
         
         summary_data = [
             ["Campo", "Valor"],
-            ["Vacantes", str(profile.vacancies)],
+            ["Posiciones", str(profile.number_of_positions)],
             ["Estado", profile.get_status_display()],
             ["Prioridad", profile.get_priority_display()],
             ["Fecha límite", profile.deadline.strftime('%d/%m/%Y') if profile.deadline else 'No especificada'],
