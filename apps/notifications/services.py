@@ -404,7 +404,8 @@ class WelcomeEmailService:
 
             # Crear email
             email = EmailMultiAlternatives(
-                subject=f'🎉 ¡Bienvenido al Sistema de Reclutamiento - {context["site_name"]}!',
+                subject=f'Bienvenido al Sistema de Reclutamiento - {context["site_name"]}',
+
                 body=f'Bienvenido {user.get_full_name()}, tu cuenta ha sido creada exitosamente en el Sistema de Reclutamiento.',
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 to=[user.email],
