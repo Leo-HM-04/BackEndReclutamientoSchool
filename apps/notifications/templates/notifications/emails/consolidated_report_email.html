@@ -156,22 +156,19 @@
                     
                     <!-- Footer -->
                     <tr>
-                        <td style="background-color: #F8FAFC; padding: 24px 40px; border-top: 1px solid #E2E8F0;">
-                            <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                                <tr>
-                                    <td style="text-align: center;">
-                                        <p style="font-size: 12px; color: #94A3B8; margin: 0 0 4px 0;">
-                                            Enviado por <strong style="color: #64748B;">{{ sent_by }}</strong> desde {{ site_name }}
-                                        </p>
-                                        <p style="font-size: 11px; color: #CBD5E1; margin: 0;">
-                                            Este es un correo automático generado por el Sistema de Reclutamiento
-                                        </p>
-                                        <p style="font-size: 11px; color: #CBD5E1; margin: 8px 0 0 0;">
-                                            © {{ year }} {{ site_name }}. Todos los derechos reservados.
-                                        </p>
-                                    </td>
-                                </tr>
-                            </table>
+                        <td style="background-color: #0052CC; padding: 28px 40px; text-align: center; color: #ffffff;">
+                            <img src="cid:{{ bausen_logo_white_cid }}" alt="{{ site_name }}" style="max-width: 180px; height: auto; display: block; margin: 0 auto 12px auto;" />
+                            <p style="font-size: 12px; color: #E0E0E0; margin: 8px 0; line-height: 1.5;">
+                                Si tienes alguna pregunta, no dudes en contactarnos.
+                            </p>
+                            <div style="margin: 12px 0;">
+                                <a href="{{ site_url }}" style="color: #ffffff; text-decoration: none; margin: 0 10px; font-size: 12px;">Portal Web</a>
+                                <span style="color: #ffffff; margin: 0 5px;">&bull;</span>
+                                <a href="mailto:{{ support_email }}" style="color: #ffffff; text-decoration: none; margin: 0 10px; font-size: 12px;">Soporte</a>
+                            </div>
+                            <p style="font-size: 11px; color: #B0C4DE; margin: 12px 0 0 0; line-height: 1.4;">
+                                Copyright &copy; {{ year }} {{ site_name }}. Todos los derechos reservados.
+                            </p>
                         </td>
                     </tr>
                     

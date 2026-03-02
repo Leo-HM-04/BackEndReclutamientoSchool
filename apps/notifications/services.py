@@ -9,7 +9,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 import base64
 from email.mime.image import MIMEImage
-from .logo_data import BAUSEN_LOGO_BASE64
+from .logo_data import BAUSEN_LOGO_BASE64, BAUSEN_LOGO_WHITE_BASE64
 from .models import (
     NotificationTemplate,
     Notification,
@@ -162,6 +162,17 @@ class NotificationService:
                         email.attach(img)
                 except Exception:
                     # No bloquear envío por error al adjuntar logo
+                    pass
+                # Adjuntar logo blanco para footer
+                try:
+                    if BAUSEN_LOGO_WHITE_BASE64 and BAUSEN_LOGO_WHITE_BASE64.startswith('data:image'):
+                        header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64.split(',', 1)
+                        img_data_w = base64.b64decode(b64data_w)
+                        img_w = MIMEImage(img_data_w)
+                        img_w.add_header('Content-ID', '<bausen_logo_white>')
+                        img_w.add_header('Content-Disposition', 'inline; filename="bausen_white.png"')
+                        email.attach(img_w)
+                except Exception:
                     pass
             
             # Enviar
@@ -347,7 +358,7 @@ class NotificationService:
         return notification
 
 
-from .logo_data import BAUSEN_LOGO_BASE64
+from .logo_data import BAUSEN_LOGO_BASE64, BAUSEN_LOGO_WHITE_BASE64
 
 
 class WelcomeEmailService:
@@ -411,6 +422,17 @@ class WelcomeEmailService:
                     email.attach(img)
             except Exception:
                 pass
+            # Adjuntar logo blanco para footer
+            try:
+                if BAUSEN_LOGO_WHITE_BASE64 and BAUSEN_LOGO_WHITE_BASE64.startswith('data:image'):
+                    header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64_WELCOME.split(',', 1)
+                    img_data_w = base64.b64decode(b64data_w)
+                    img_w = MIMEImage(img_data_w)
+                    img_w.add_header('Content-ID', '<bausen_logo_white>')
+                    img_w.add_header('Content-Disposition', 'inline; filename="bausen_white.png"')
+                    email.attach(img_w)
+            except Exception:
+                pass
 
             # Enviar
             email.send(fail_silently=False)
@@ -469,5 +491,6 @@ class EmailTemplateService:
             'site_url': getattr(settings, 'SITE_URL', 'http://localhost:8000'),
             'support_email': getattr(settings, 'SUPPORT_EMAIL', settings.DEFAULT_FROM_EMAIL),
             'year': timezone.now().year,
-            'bausen_logo_cid': 'bausen_logo'
+            'bausen_logo_cid': 'bausen_logo',
+            'bausen_logo_white_cid': 'bausen_logo_white'
         }

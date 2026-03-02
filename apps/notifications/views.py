@@ -544,7 +544,8 @@ class EmailTemplateManagementViewSet(viewsets.ReadOnlyModelViewSet):
                 'site_url': settings.SITE_URL,
                 'support_email': settings.DEFAULT_FROM_EMAIL,
                 'year': timezone.now().year,
-                'bausen_logo_cid': 'bausen_logo'
+                'bausen_logo_cid': 'bausen_logo',
+                'bausen_logo_white_cid': 'bausen_logo_white'
             },
             'profile_match_notification': {
                 'candidate_name': 'Ana María López',
@@ -680,6 +681,7 @@ class EmailTemplateManagementViewSet(viewsets.ReadOnlyModelViewSet):
         context.setdefault('support_email', settings.DEFAULT_FROM_EMAIL)
         context.setdefault('year', timezone.now().year)
         context['bausen_logo_cid'] = 'bausen_logo'
+        context['bausen_logo_white_cid'] = 'bausen_logo_white'
         
         try:
             # Renderizar plantilla

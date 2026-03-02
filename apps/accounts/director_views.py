@@ -2606,9 +2606,10 @@ def send_profile_report_email(request, profile_id):
     import base64
     
     try:
-        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64
+        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64, BAUSEN_LOGO_WHITE_BASE64
     except ImportError:
         BAUSEN_LOGO_BASE64 = None
+        BAUSEN_LOGO_WHITE_BASE64 = None
     
     from_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'noreply@bausen.mx')
     bcc_email = getattr(django_settings, 'SYSTEM_BCC_EMAIL', from_email)
@@ -2643,6 +2644,7 @@ def send_profile_report_email(request, profile_id):
         'custom_message': custom_message,
         'report_date': timezone.now().strftime('%d de %B, %Y'),
         'bausen_logo_cid': 'bausen_logo',
+        'bausen_logo_white_cid': 'bausen_logo_white',
         'site_name': site_name,
         'site_url': site_url,
         'support_email': support_email,
@@ -2692,6 +2694,17 @@ def send_profile_report_email(request, profile_id):
                     img.add_header('Content-ID', '<bausen_logo>')
                     img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
                     email.attach(img)
+            except Exception:
+                pass
+            # Adjuntar logo blanco para footer
+            try:
+                if BAUSEN_LOGO_WHITE_BASE64 and BAUSEN_LOGO_WHITE_BASE64.startswith('data:image'):
+                    header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64.split(',', 1)
+                    img_data_w = base64.b64decode(b64data_w)
+                    img_w = MIMEImage(img_data_w)
+                    img_w.add_header('Content-ID', '<bausen_logo_white>')
+                    img_w.add_header('Content-Disposition', 'inline; filename="bausen_white.png"')
+                    email.attach(img_w)
             except Exception:
                 pass
             
@@ -2842,9 +2855,10 @@ def send_candidate_report_email(request, candidate_id):
     import base64
     
     try:
-        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64
+        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64, BAUSEN_LOGO_WHITE_BASE64
     except ImportError:
         BAUSEN_LOGO_BASE64 = None
+        BAUSEN_LOGO_WHITE_BASE64 = None
     
     from_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'noreply@bausen.mx')
     bcc_email = getattr(django_settings, 'SYSTEM_BCC_EMAIL', from_email)
@@ -2877,6 +2891,7 @@ def send_candidate_report_email(request, candidate_id):
         'custom_message': custom_message,
         'report_date': timezone.now().strftime('%d de %B, %Y'),
         'bausen_logo_cid': 'bausen_logo',
+        'bausen_logo_white_cid': 'bausen_logo_white',
         'site_name': site_name,
         'site_url': site_url,
         'support_email': support_email,
@@ -2925,6 +2940,17 @@ def send_candidate_report_email(request, candidate_id):
                     img.add_header('Content-ID', '<bausen_logo>')
                     img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
                     email.attach(img)
+            except Exception:
+                pass
+            # Adjuntar logo blanco para footer
+            try:
+                if BAUSEN_LOGO_WHITE_BASE64 and BAUSEN_LOGO_WHITE_BASE64.startswith('data:image'):
+                    header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64.split(',', 1)
+                    img_data_w = base64.b64decode(b64data_w)
+                    img_w = MIMEImage(img_data_w)
+                    img_w.add_header('Content-ID', '<bausen_logo_white>')
+                    img_w.add_header('Content-Disposition', 'inline; filename="bausen_white.png"')
+                    email.attach(img_w)
             except Exception:
                 pass
             
@@ -3061,9 +3087,10 @@ def send_client_report_email(request, client_id):
     import base64
     
     try:
-        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64
+        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64, BAUSEN_LOGO_WHITE_BASE64
     except ImportError:
         BAUSEN_LOGO_BASE64 = None
+        BAUSEN_LOGO_WHITE_BASE64 = None
     
     from_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'noreply@bausen.mx')
     bcc_email = getattr(django_settings, 'SYSTEM_BCC_EMAIL', from_email)
@@ -3084,6 +3111,7 @@ def send_client_report_email(request, client_id):
         'custom_message': custom_message,
         'report_date': timezone.now().strftime('%d de %B, %Y'),
         'bausen_logo_cid': 'bausen_logo',
+        'bausen_logo_white_cid': 'bausen_logo_white',
         'site_name': site_name,
         'site_url': site_url,
         'support_email': support_email,
@@ -3131,6 +3159,17 @@ def send_client_report_email(request, client_id):
                     img.add_header('Content-ID', '<bausen_logo>')
                     img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
                     email.attach(img)
+            except Exception:
+                pass
+            # Adjuntar logo blanco para footer
+            try:
+                if BAUSEN_LOGO_WHITE_BASE64 and BAUSEN_LOGO_WHITE_BASE64.startswith('data:image'):
+                    header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64.split(',', 1)
+                    img_data_w = base64.b64decode(b64data_w)
+                    img_w = MIMEImage(img_data_w)
+                    img_w.add_header('Content-ID', '<bausen_logo_white>')
+                    img_w.add_header('Content-Disposition', 'inline; filename="bausen_white.png"')
+                    email.attach(img_w)
             except Exception:
                 pass
             
@@ -3291,9 +3330,10 @@ def send_consolidated_report_email(request):
     import base64
     
     try:
-        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64
+        from apps.notifications.logo_data import BAUSEN_LOGO_BASE64, BAUSEN_LOGO_WHITE_BASE64
     except ImportError:
         BAUSEN_LOGO_BASE64 = None
+        BAUSEN_LOGO_WHITE_BASE64 = None
     
     from_email = getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'noreply@bausen.mx')
     bcc_email = getattr(django_settings, 'SYSTEM_BCC_EMAIL', from_email)
@@ -3331,6 +3371,7 @@ def send_consolidated_report_email(request):
         'custom_message': custom_message,
         'report_date': timezone.now().strftime('%d de %B, %Y'),
         'bausen_logo_cid': 'bausen_logo',
+        'bausen_logo_white_cid': 'bausen_logo_white',
         'site_name': site_name,
         'site_url': site_url,
         'support_email': support_email,
@@ -3375,6 +3416,17 @@ def send_consolidated_report_email(request):
                     img.add_header('Content-ID', '<bausen_logo>')
                     img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
                     email.attach(img)
+            except Exception:
+                pass
+            # Adjuntar logo blanco para footer
+            try:
+                if BAUSEN_LOGO_WHITE_BASE64 and BAUSEN_LOGO_WHITE_BASE64.startswith('data:image'):
+                    header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64.split(',', 1)
+                    img_data_w = base64.b64decode(b64data_w)
+                    img_w = MIMEImage(img_data_w)
+                    img_w.add_header('Content-ID', '<bausen_logo_white>')
+                    img_w.add_header('Content-Disposition', 'inline; filename="bausen_white.png"')
+                    email.attach(img_w)
             except Exception:
                 pass
             

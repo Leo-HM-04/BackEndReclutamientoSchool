@@ -9,7 +9,7 @@ from datetime import timedelta
 import logging
 import base64
 from email.mime.image import MIMEImage
-from .logo_data import BAUSEN_LOGO_BASE64
+from .logo_data import BAUSEN_LOGO_BASE64, BAUSEN_LOGO_WHITE_BASE64
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +122,17 @@ def send_client_email_task(self, template_name, recipient_email, context):
                 img.add_header('Content-ID', '<bausen_logo>')
                 img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
                 email.attach(img)
+        except Exception:
+            pass
+        # Adjuntar logo blanco para footer
+        try:
+            if BAUSEN_LOGO_WHITE_BASE64 and BAUSEN_LOGO_WHITE_BASE64.startswith('data:image'):
+                header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64.split(',', 1)
+                img_data_w = base64.b64decode(b64data_w)
+                img_w = MIMEImage(img_data_w)
+                img_w.add_header('Content-ID', '<bausen_logo_white>')
+                img_w.add_header('Content-Disposition', 'inline; filename="bausen_white.png"')
+                email.attach(img_w)
         except Exception:
             pass
         
