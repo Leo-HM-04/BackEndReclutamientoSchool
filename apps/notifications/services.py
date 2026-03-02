@@ -425,7 +425,7 @@ class WelcomeEmailService:
             # Adjuntar logo blanco para footer
             try:
                 if BAUSEN_LOGO_WHITE_BASE64 and BAUSEN_LOGO_WHITE_BASE64.startswith('data:image'):
-                    header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64_WELCOME.split(',', 1)
+                    header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64.split(',', 1)
                     img_data_w = base64.b64decode(b64data_w)
                     img_w = MIMEImage(img_data_w)
                     img_w.add_header('Content-ID', '<bausen_logo_white>')
