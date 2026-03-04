@@ -265,6 +265,12 @@ CSRF_TRUSTED_ORIGINS = [
 # ══════════════════════════════════════════════════════════════
 X_FRAME_OPTIONS = 'SAMEORIGIN'
 
+# ══════════════════════════════════════════════════════════════
+# Proxy SSL: Django detrás de nginx/reverse proxy con HTTPS
+# Indica a Django que confíe en el header X-Forwarded-Proto del proxy
+# ══════════════════════════════════════════════════════════════
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
 # Si estás usando subdirectorio, asegúrate de que el cookie path incluya el prefijo
 if FORCE_SCRIPT_NAME:
     CSRF_COOKIE_PATH = FORCE_SCRIPT_NAME + '/'

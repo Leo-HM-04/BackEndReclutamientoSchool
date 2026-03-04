@@ -73,7 +73,11 @@ class ClientContractSerializer(serializers.ModelSerializer):
     def get_file_url(self, obj):
         request = self.context.get('request')
         if obj.file and request:
-            return request.build_absolute_uri(obj.file.url)
+            url = request.build_absolute_uri(obj.file.url)
+            # Forzar HTTPS si el request original fue HTTPS (detrás de proxy)
+            if request.is_secure() or request.META.get('HTTP_X_FORWARDED_PROTO') == 'https':
+                url = url.replace('http://', 'https://', 1)
+            return url
         elif obj.file:
             return obj.file.url
         return None
