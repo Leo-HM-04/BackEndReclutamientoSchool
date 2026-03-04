@@ -260,6 +260,11 @@ CSRF_TRUSTED_ORIGINS = [
     'https://www.bausen.mx',
 ]
 
+# ══════════════════════════════════════════════════════════════
+# X-Frame-Options: SAMEORIGIN permite embeber PDFs/media en iframes del mismo dominio
+# ══════════════════════════════════════════════════════════════
+X_FRAME_OPTIONS = 'SAMEORIGIN'
+
 # Si estás usando subdirectorio, asegúrate de que el cookie path incluya el prefijo
 if FORCE_SCRIPT_NAME:
     CSRF_COOKIE_PATH = FORCE_SCRIPT_NAME + '/'
