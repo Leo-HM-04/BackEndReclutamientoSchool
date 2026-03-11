@@ -16,7 +16,7 @@ class Client(models.Model):
     
     contact_name = models.CharField(max_length=200, verbose_name='Nombre del Contacto')
     contact_email = models.EmailField(verbose_name='Email del Contacto')
-    contact_phone = models.CharField(max_length=20, verbose_name='Teléfono')
+    contact_phone = models.CharField(max_length=20, blank=True, default='', verbose_name='Teléfono')
     contact_position = models.CharField(max_length=100, verbose_name='Puesto')
     
     address_street = models.CharField(max_length=200, verbose_name='Calle')
