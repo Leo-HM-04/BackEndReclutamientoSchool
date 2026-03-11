@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('clients', '0004_sharedlink'),
+        ('clients', '0005_clientcontract'),
     ]
 
     operations = [
