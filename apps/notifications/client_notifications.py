@@ -458,6 +458,9 @@ class ClientNotificationService:
                 logger.error(f"Error generando PDF del reporte interno: {e}")
             
             # Contexto del reporte
+            # Importar logos base64 para email HTML
+            from .logo_data import BAUSEN_LOGO_BASE64, BAUSEN_LOGO_WHITE_BASE64
+            
             context = {
                 'week_start': week_start.strftime('%d de %B, %Y'),
                 'week_end': week_end.strftime('%d de %B, %Y'),
@@ -479,6 +482,9 @@ class ClientNotificationService:
                 'worst_compliance_clients': worst_compliance_clients,
                 'site_name': getattr(settings, 'SITE_NAME', 'PReclutamiento'),
                 'dashboard_url': f"{settings.SITE_URL}/director/",
+                # Logos para email HTML (embebidos como data URI para evitar adjuntos)
+                'bausen_logo': BAUSEN_LOGO_BASE64,
+                'bausen_logo_white': BAUSEN_LOGO_WHITE_BASE64,
             }
             
             # Enviar reporte a cada destinatario

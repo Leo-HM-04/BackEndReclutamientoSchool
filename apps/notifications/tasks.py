@@ -8,8 +8,6 @@ from django.utils import timezone
 from datetime import timedelta
 import logging
 import base64
-from email.mime.image import MIMEImage
-from .logo_data import BAUSEN_LOGO_BASE64, BAUSEN_LOGO_WHITE_BASE64
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +93,16 @@ def send_client_email_task(self, template_name, recipient_email, context, attach
         
         # Renderizar contenido
         email_subject = template.render_email_subject(context)
+        
+        # Asunto predeterminado para weekly_general_report si está vacío
+        if not email_subject or email_subject.strip() == '':
+            if template_name == 'weekly_general_report':
+                from django.utils import timezone
+                today = timezone.now()
+                email_subject = f"Reporte Semanal - Bausen Sistema de Reclutamiento - {today.strftime('%d/%m/%Y')}"
+            else:
+                email_subject = f"Notificación - {template.title or template.name}"
+        
         email_body_html = template.render_email_body_html(context)
         email_body_text = template.email_body_text or "Por favor, visualiza este correo en formato HTML."
         
@@ -113,29 +121,6 @@ def send_client_email_task(self, template_name, recipient_email, context, attach
             bcc=[bcc_email]  # ✅ Copia oculta al sistema
         )
         email.attach_alternative(email_body_html, "text/html")
-
-        # Adjuntar logo inline (CID) si es posible
-        try:
-            if BAUSEN_LOGO_BASE64 and BAUSEN_LOGO_BASE64.startswith('data:image'):
-                header, b64data = BAUSEN_LOGO_BASE64.split(',', 1)
-                img_data = base64.b64decode(b64data)
-                img = MIMEImage(img_data)
-                img.add_header('Content-ID', '<bausen_logo>')
-                img.add_header('Content-Disposition', 'inline; filename="bausen.png"')
-                email.attach(img)
-        except Exception:
-            pass
-        # Adjuntar logo blanco para footer
-        try:
-            if BAUSEN_LOGO_WHITE_BASE64 and BAUSEN_LOGO_WHITE_BASE64.startswith('data:image'):
-                header_w, b64data_w = BAUSEN_LOGO_WHITE_BASE64.split(',', 1)
-                img_data_w = base64.b64decode(b64data_w)
-                img_w = MIMEImage(img_data_w)
-                img_w.add_header('Content-ID', '<bausen_logo_white>')
-                img_w.add_header('Content-Disposition', 'inline; filename="bausen_white.png"')
-                email.attach(img_w)
-        except Exception:
-            pass
         
         # Adjuntar archivos (ej: reportes PDF)
         if attachments:
