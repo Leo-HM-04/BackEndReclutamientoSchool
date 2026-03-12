@@ -2362,6 +2362,9 @@ def internal_report_data(request):
             status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
         ).filter(updated_at__lte=stale_threshold).select_related('client', 'assigned_to'):
             days_stalled = (today - profile.updated_at).days
+            days_overdue = 0
+            if profile.deadline and profile.deadline < today:
+                days_overdue = (today - profile.deadline).days
             stalled_profiles.append({
                 'id': profile.id,
                 'position_title': profile.position_title,
@@ -2369,6 +2372,8 @@ def internal_report_data(request):
                 'status': profile.status,
                 'status_display': profile.get_status_display(),
                 'days_stalled': days_stalled,
+                'deadline': profile.deadline.strftime('%d/%m/%Y') if profile.deadline else None,
+                'days_overdue': days_overdue,
                 'assigned_to': profile.assigned_to.get_full_name() if profile.assigned_to else 'Sin asignar',
                 'last_update': profile.updated_at.strftime('%d/%m/%Y'),
             })
