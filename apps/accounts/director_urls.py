@@ -142,6 +142,13 @@ urlpatterns = [
         name='combined-metrics'
     ),
 
+    # Reporte interno para directores y supervisores
+    path(
+        'reports/internal-report/',
+        director_views.internal_report_data,
+        name='internal-report'
+    ),
+
     # Aprobaciones pendientes (candidatos que necesitan revisión)
     path(
         'pending-approvals/',

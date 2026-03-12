@@ -2190,6 +2190,238 @@ def client_full_report(request, client_id):
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated, IsSupervisorOrAbove])
+def internal_report_data(request):
+    """
+    Datos completos para el Reporte Interno de Directores/Supervisores.
+    GET /api/director/reports/internal-report/
+
+    Retorna:
+    - Dashboard KPIs (clientes, candidatos, perfiles, tasa de cumplimiento)
+    - Detalle de clientes con perfiles y estado
+    - Candidatos con estado e historial de cambios
+    - Perfiles con tasa de cumplimiento y días restantes
+    - Clientes/perfiles estancados
+    - Resumen de estados de perfiles
+    """
+    try:
+        today = timezone.now()
+
+        # ============================================
+        # KPIs GLOBALES
+        # ============================================
+        total_clients = Client.objects.filter(is_active=True).count()
+        total_candidates = Candidate.objects.count()
+        total_profiles = Profile.objects.count()
+        completed_profiles = Profile.objects.filter(status=Profile.STATUS_COMPLETED).count()
+        active_profiles = Profile.objects.exclude(
+            status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
+        ).count()
+        hired_candidates = Candidate.objects.filter(status=Candidate.STATUS_HIRED).count()
+        compliance_rate = round((completed_profiles / total_profiles * 100), 1) if total_profiles > 0 else 0
+
+        # Perfiles por estado
+        profiles_by_status = {}
+        for item in Profile.objects.values('status').annotate(count=Count('id')):
+            profiles_by_status[item['status']] = item['count']
+
+        # Candidatos por estado
+        candidates_by_status = {}
+        for item in Candidate.objects.values('status').annotate(count=Count('id')):
+            candidates_by_status[item['status']] = item['count']
+
+        # ============================================
+        # DETALLE DE CLIENTES
+        # ============================================
+        clients_data = []
+        for client in Client.objects.filter(is_active=True).order_by('company_name'):
+            client_profiles = Profile.objects.filter(client=client)
+            client_profiles_total = client_profiles.count()
+            client_profiles_completed = client_profiles.filter(status=Profile.STATUS_COMPLETED).count()
+            client_profiles_active = client_profiles.exclude(
+                status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
+            ).count()
+
+            # Candidatos vinculados a perfiles de este cliente
+            client_candidate_count = CandidateProfile.objects.filter(
+                profile__client=client
+            ).values('candidate').distinct().count()
+
+            # Perfiles por estado de este cliente
+            client_status = {}
+            for item in client_profiles.values('status').annotate(count=Count('id')):
+                client_status[item['status']] = item['count']
+
+            clients_data.append({
+                'id': client.id,
+                'company_name': client.company_name,
+                'industry': client.industry,
+                'contact_name': client.contact_name,
+                'contact_email': client.contact_email,
+                'total_profiles': client_profiles_total,
+                'active_profiles': client_profiles_active,
+                'completed_profiles': client_profiles_completed,
+                'total_candidates': client_candidate_count,
+                'profiles_by_status': client_status,
+                'success_rate': round((client_profiles_completed / client_profiles_total * 100), 1) if client_profiles_total > 0 else 0,
+            })
+
+        # ============================================
+        # PERFILES CON DETALLE
+        # ============================================
+        profiles_data = []
+        for profile in Profile.objects.select_related('client', 'assigned_to').order_by('-created_at'):
+            # Días restantes hasta deadline
+            days_remaining = None
+            if profile.deadline:
+                delta = (profile.deadline - today.date()).days
+                days_remaining = delta
+
+            # Días abierto
+            days_open = (today - profile.created_at).days
+
+            # Candidatos de este perfil
+            profile_apps = CandidateProfile.objects.filter(profile=profile)
+            candidates_count = profile_apps.count()
+            shortlisted = profile_apps.filter(
+                status__in=['shortlisted', 'interview_scheduled', 'interviewed', 'offered', 'accepted']
+            ).count()
+
+            # Tasa de cumplimiento del perfil
+            positions = profile.number_of_positions or 1
+            accepted = profile_apps.filter(status='accepted').count()
+            fulfillment_rate = round((accepted / positions * 100), 1) if positions > 0 else 0
+
+            # Historial de cambios de estado
+            history = []
+            for h in ProfileStatusHistory.objects.filter(profile=profile).order_by('-timestamp')[:5]:
+                history.append({
+                    'from_status': h.from_status,
+                    'to_status': h.to_status,
+                    'changed_by': h.changed_by.get_full_name() if h.changed_by else 'Sistema',
+                    'timestamp': h.timestamp.strftime('%d/%m/%Y %H:%M'),
+                    'notes': h.notes or '',
+                })
+
+            profiles_data.append({
+                'id': profile.id,
+                'position_title': profile.position_title,
+                'client_name': profile.client.company_name,
+                'client_id': profile.client.id,
+                'status': profile.status,
+                'status_display': profile.get_status_display(),
+                'priority': profile.priority,
+                'priority_display': profile.get_priority_display(),
+                'service_type': profile.get_service_type_display(),
+                'location': f"{profile.location_city}, {profile.location_state}",
+                'salary_range': profile.salary_range if hasattr(profile, 'salary_range') else 'N/A',
+                'positions': positions,
+                'candidates_count': candidates_count,
+                'shortlisted_count': shortlisted,
+                'accepted_count': accepted,
+                'fulfillment_rate': fulfillment_rate,
+                'days_open': days_open,
+                'days_remaining': days_remaining,
+                'deadline': profile.deadline.strftime('%d/%m/%Y') if profile.deadline else None,
+                'assigned_to': profile.assigned_to.get_full_name() if profile.assigned_to else 'Sin asignar',
+                'created_at': profile.created_at.strftime('%d/%m/%Y'),
+                'status_history': history,
+            })
+
+        # ============================================
+        # CANDIDATOS CON DETALLE
+        # ============================================
+        candidates_data = []
+        for cp in CandidateProfile.objects.select_related(
+            'candidate', 'profile', 'profile__client'
+        ).order_by('-applied_at')[:200]:
+            candidates_data.append({
+                'id': cp.candidate.id,
+                'full_name': cp.candidate.full_name,
+                'email': cp.candidate.email,
+                'phone': cp.candidate.phone or '',
+                'candidate_status': cp.candidate.status,
+                'candidate_status_display': cp.candidate.get_status_display(),
+                'application_status': cp.status,
+                'application_status_display': cp.get_status_display(),
+                'profile_id': cp.profile.id,
+                'profile_title': cp.profile.position_title,
+                'client_name': cp.profile.client.company_name,
+                'match_percentage': cp.match_percentage or 0,
+                'overall_rating': float(cp.overall_rating) if cp.overall_rating else 0,
+                'applied_at': cp.applied_at.strftime('%d/%m/%Y') if cp.applied_at else '',
+                'current_position': cp.candidate.current_position or '',
+                'years_experience': cp.candidate.years_of_experience,
+            })
+
+        # ============================================
+        # PERFILES ESTANCADOS (sin cambio en 15+ días, no completados/cancelados)
+        # ============================================
+        stale_threshold = today - timedelta(days=15)
+        stalled_profiles = []
+        for profile in Profile.objects.exclude(
+            status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
+        ).filter(updated_at__lte=stale_threshold).select_related('client', 'assigned_to'):
+            days_stalled = (today - profile.updated_at).days
+            stalled_profiles.append({
+                'id': profile.id,
+                'position_title': profile.position_title,
+                'client_name': profile.client.company_name,
+                'status': profile.status,
+                'status_display': profile.get_status_display(),
+                'days_stalled': days_stalled,
+                'assigned_to': profile.assigned_to.get_full_name() if profile.assigned_to else 'Sin asignar',
+                'last_update': profile.updated_at.strftime('%d/%m/%Y'),
+            })
+
+        # Clientes sin actividad reciente (sin perfiles activos)
+        stalled_clients = []
+        for client in Client.objects.filter(is_active=True):
+            has_active = Profile.objects.filter(
+                client=client
+            ).exclude(
+                status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
+            ).exists()
+            if not has_active:
+                last_profile = Profile.objects.filter(client=client).order_by('-created_at').first()
+                stalled_clients.append({
+                    'id': client.id,
+                    'company_name': client.company_name,
+                    'industry': client.industry,
+                    'last_profile_date': last_profile.created_at.strftime('%d/%m/%Y') if last_profile else 'Sin perfiles',
+                    'total_profiles': Profile.objects.filter(client=client).count(),
+                })
+
+        return Response({
+            'kpis': {
+                'total_clients': total_clients,
+                'total_candidates': total_candidates,
+                'total_profiles': total_profiles,
+                'active_profiles': active_profiles,
+                'completed_profiles': completed_profiles,
+                'hired_candidates': hired_candidates,
+                'compliance_rate': compliance_rate,
+            },
+            'profiles_by_status': profiles_by_status,
+            'candidates_by_status': candidates_by_status,
+            'clients': clients_data,
+            'profiles': profiles_data,
+            'candidates': candidates_data,
+            'stalled_profiles': stalled_profiles,
+            'stalled_clients': stalled_clients,
+            'generated_at': today.isoformat(),
+        })
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return Response(
+            {'error': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
 def reports_combined_metrics(request):
     """
     Métricas combinadas para el Centro de Inteligencia
