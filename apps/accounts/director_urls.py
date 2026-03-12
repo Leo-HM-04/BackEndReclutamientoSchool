@@ -149,6 +149,13 @@ urlpatterns = [
         name='internal-report'
     ),
 
+    # Enviar reporte semanal de prueba
+    path(
+        'reports/test-weekly-report/',
+        director_views.send_test_weekly_report,
+        name='test-weekly-report'
+    ),
+
     # Aprobaciones pendientes (candidatos que necesitan revisión)
     path(
         'pending-approvals/',

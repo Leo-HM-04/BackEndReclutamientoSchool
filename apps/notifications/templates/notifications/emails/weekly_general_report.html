@@ -44,6 +44,10 @@
                                         
                                         <table width="100%" cellpadding="12" cellspacing="0" border="0" style="font-size: 14px;">
                                             <tr style="border-bottom: 1px solid #B3D9FF;">
+                                                <td style="font-weight: 600; color: #0052CC;">Clientes Activos:</td>
+                                                <td style="text-align: right; color: #0052CC; font-size: 20px; font-weight: 700;">{{ total_clients }}</td>
+                                            </tr>
+                                            <tr style="border-bottom: 1px solid #B3D9FF;">
                                                 <td style="font-weight: 600; color: #0052CC;">Perfiles Totales:</td>
                                                 <td style="text-align: right; color: #0052CC; font-size: 20px; font-weight: 700;">{{ total_profiles }}</td>
                                             </tr>
@@ -54,6 +58,10 @@
                                             <tr style="border-bottom: 1px solid #B3D9FF;">
                                                 <td style="font-weight: 600; color: #0052CC;">Candidatos Totales:</td>
                                                 <td style="text-align: right; color: #0052CC; font-size: 20px; font-weight: 700;">{{ total_candidates }}</td>
+                                            </tr>
+                                            <tr style="border-bottom: 1px solid #B3D9FF;">
+                                                <td style="font-weight: 600; color: #0052CC;">Tasa de Cumplimiento:</td>
+                                                <td style="text-align: right; color: #0052CC; font-size: 20px; font-weight: 700;">{{ compliance_rate }}%</td>
                                             </tr>
                                             <tr>
                                                 <td style="font-weight: 600; color: #0052CC;">Coincidencia Promedio:</td>
@@ -107,7 +115,7 @@
                             </table>
                             
                             <!-- Distribución por Estado -->
-                            <h3 style="color: #333333; font-size: 18px; font-weight: 600; margin: 30px 0 15px 0;">Perfiles por Estado</h3>
+                            <h3 style="color: #333333; font-size: 18px; font-weight: 600; margin: 30px 0 15px 0;">Perfiles por Estatus</h3>
                             
                             <table width="100%" cellpadding="20" cellspacing="0" border="0" style="background-color: #f8f9fa; margin: 0;">
                                 <tr>
@@ -125,6 +133,82 @@
                                     </td>
                                 </tr>
                             </table>
+                            
+                            <!-- Perfiles con Días Restantes -->
+                            {% if profiles_with_deadlines %}
+                            <h3 style="color: #333333; font-size: 18px; font-weight: 600; margin: 30px 0 15px 0;">Perfiles / Días Restantes para Cumplir</h3>
+                            
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f8f9fa; margin: 0;">
+                                <tr>
+                                    <td style="padding: 15px;">
+                                        <table width="100%" cellpadding="10" cellspacing="0" border="0" style="background-color: #ffffff;">
+                                            <tr style="background-color: #0052CC;">
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px;">Perfil</td>
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px;">Cliente</td>
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px; text-align: center;">Estatus</td>
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px; text-align: center;">Fecha Límite</td>
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px; text-align: center;">Días Rest.</td>
+                                            </tr>
+                                            {% for p in profiles_with_deadlines %}
+                                            <tr style="border-bottom: 1px solid #e5e5e5;">
+                                                <td style="font-size: 12px; color: #333333; padding: 8px 10px;">{{ p.position_title }}</td>
+                                                <td style="font-size: 12px; color: #666666; padding: 8px 10px;">{{ p.client_name }}</td>
+                                                <td style="font-size: 12px; color: #666666; padding: 8px 10px; text-align: center;">{{ p.status_display }}</td>
+                                                <td style="font-size: 12px; color: #666666; padding: 8px 10px; text-align: center;">{{ p.deadline }}</td>
+                                                <td style="font-size: 13px; padding: 8px 10px; text-align: center; font-weight: 700;">
+                                                    {% if p.is_overdue %}
+                                                    <span style="color: #dc2626;">{{ p.days_remaining }}d</span>
+                                                    {% elif p.days_remaining <= 7 %}
+                                                    <span style="color: #ea580c;">{{ p.days_remaining }}d</span>
+                                                    {% else %}
+                                                    <span style="color: #16a34a;">{{ p.days_remaining }}d</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endif %}
+                            
+                            <!-- Peor Tasa de Cumplimiento (Clientes) -->
+                            {% if worst_compliance_clients %}
+                            <h3 style="color: #333333; font-size: 18px; font-weight: 600; margin: 30px 0 15px 0;">Clientes con Menor Tasa de Cumplimiento</h3>
+                            
+                            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #FFF3E0; border-left: 4px solid #FF9800; margin: 0;">
+                                <tr>
+                                    <td style="padding: 15px;">
+                                        <table width="100%" cellpadding="10" cellspacing="0" border="0" style="background-color: #ffffff;">
+                                            <tr style="background-color: #E65100;">
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px;">Cliente</td>
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px; text-align: center;">Perfiles</td>
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px; text-align: center;">Activos</td>
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px; text-align: center;">Completados</td>
+                                                <td style="color: #ffffff; font-weight: 600; font-size: 12px; padding: 10px; text-align: center;">Tasa</td>
+                                            </tr>
+                                            {% for wc in worst_compliance_clients %}
+                                            <tr style="border-bottom: 1px solid #e5e5e5;">
+                                                <td style="font-size: 12px; color: #333333; padding: 8px 10px; font-weight: 600;">{{ wc.company_name }}</td>
+                                                <td style="font-size: 12px; color: #666666; padding: 8px 10px; text-align: center;">{{ wc.total_profiles }}</td>
+                                                <td style="font-size: 12px; color: #666666; padding: 8px 10px; text-align: center;">{{ wc.active_profiles }}</td>
+                                                <td style="font-size: 12px; color: #666666; padding: 8px 10px; text-align: center;">{{ wc.completed_profiles }}</td>
+                                                <td style="font-size: 13px; padding: 8px 10px; text-align: center; font-weight: 700;">
+                                                    {% if wc.success_rate < 30 %}
+                                                    <span style="background-color: #FEE2E2; color: #dc2626; padding: 3px 10px; border-radius: 10px;">{{ wc.success_rate }}%</span>
+                                                    {% elif wc.success_rate < 60 %}
+                                                    <span style="background-color: #FFF7ED; color: #ea580c; padding: 3px 10px; border-radius: 10px;">{{ wc.success_rate }}%</span>
+                                                    {% else %}
+                                                    <span style="background-color: #F0FDF4; color: #16a34a; padding: 3px 10px; border-radius: 10px;">{{ wc.success_rate }}%</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endif %}
                             
                             <!-- Top 5 Perfiles -->
                             {% if top_profiles %}

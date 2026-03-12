@@ -71,7 +71,7 @@ def send_bulk_notifications_task(template_name, recipient_ids, context=None):
 # ═══════════════════════════════════════════════════════════════════
 
 @shared_task(bind=True, max_retries=3)
-def send_client_email_task(self, template_name, recipient_email, context):
+def send_client_email_task(self, template_name, recipient_email, context, attachments=None):
     """
     Tarea asíncrona para enviar emails a clientes externos
     Incluye CCO automático al correo del sistema
@@ -80,6 +80,7 @@ def send_client_email_task(self, template_name, recipient_email, context):
         template_name: nombre de la plantilla
         recipient_email: email del cliente
         context: diccionario con variables para renderizar
+        attachments: lista de dicts con {filename, content (base64), mimetype}
     """
     from .models import NotificationTemplate, EmailLog
     from django.core.mail import EmailMultiAlternatives
@@ -135,6 +136,15 @@ def send_client_email_task(self, template_name, recipient_email, context):
                 email.attach(img_w)
         except Exception:
             pass
+        
+        # Adjuntar archivos (ej: reportes PDF)
+        if attachments:
+            for att in attachments:
+                try:
+                    att_content = base64.b64decode(att['content'])
+                    email.attach(att['filename'], att_content, att['mimetype'])
+                except Exception:
+                    pass
         
         # Enviar
         email.send()

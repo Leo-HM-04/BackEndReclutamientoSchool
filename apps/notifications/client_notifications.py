@@ -289,28 +289,38 @@ class ClientNotificationService:
             logger.error(f"Error enviando recordatorio de deadline para perfil #{profile.id}: {e}")
     
     @staticmethod
-    def send_weekly_general_report():
+    def send_weekly_general_report(override_recipients=None):
         """
         Envía un reporte general semanal con estadísticas de todo el sistema
         Se envía al equipo administrativo (Directors y Admins)
         Se ejecuta cada lunes a las 9:00 AM
+        
+        Args:
+            override_recipients: lista opcional de emails para envío de prueba
         
         Returns:
             int: Número de reportes enviados
         """
         try:
             from apps.accounts.models import User
+            from apps.clients.models import Client as ClientModel
             from django.db.models import Count, Q, Avg
+            import base64
             
             # Obtener usuarios que deben recibir el reporte (Directores y Admins)
-            recipients = User.objects.filter(
-                Q(role='admin') | Q(role='director'),
-                is_active=True
-            )
-            
-            if not recipients.exists():
-                logger.warning("No hay destinatarios para el reporte general semanal")
-                return 0
+            if override_recipients:
+                recipient_emails = override_recipients
+            else:
+                recipients = User.objects.filter(
+                    Q(role='admin') | Q(role='director'),
+                    is_active=True
+                )
+                
+                if not recipients.exists():
+                    logger.warning("No hay destinatarios para el reporte general semanal")
+                    return 0
+                
+                recipient_emails = None
             
             # Calcular período (última semana)
             week_end = timezone.now()
@@ -328,6 +338,7 @@ class ClientNotificationService:
             new_profiles_this_week = Profile.objects.filter(
                 created_at__gte=week_start
             ).count()
+            completed_profiles = Profile.objects.filter(status=Profile.STATUS_COMPLETED).count()
             
             # Estadísticas de Candidatos
             total_candidates = CandidateProfile.objects.count()
@@ -348,6 +359,60 @@ class ClientNotificationService:
                 applied_at__gte=week_start
             ).aggregate(avg=Avg('match_percentage'))['avg'] or 0
             
+            # ═══════════════════════════════════════
+            # NUEVOS DATOS
+            # ═══════════════════════════════════════
+            
+            # Total de clientes activos
+            total_clients = ClientModel.objects.filter(is_active=True).count()
+            
+            # Tasa de cumplimiento
+            compliance_rate = round((completed_profiles / total_profiles * 100), 1) if total_profiles > 0 else 0
+            
+            # Perfiles activos con fecha límite y días restantes
+            today = timezone.now()
+            profiles_with_deadlines = []
+            active_deadline_profiles = Profile.objects.exclude(
+                status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
+            ).filter(deadline__isnull=False).select_related('client').order_by('deadline')
+            
+            for profile in active_deadline_profiles:
+                days_remaining = (profile.deadline - today.date()).days
+                positions = profile.number_of_positions or 1
+                accepted = CandidateProfile.objects.filter(profile=profile, status='accepted').count()
+                fulfillment_rate = round((accepted / positions * 100), 1) if positions > 0 else 0
+                profiles_with_deadlines.append({
+                    'position_title': profile.position_title,
+                    'client_name': profile.client.company_name,
+                    'status_display': profile.get_status_display(),
+                    'deadline': profile.deadline.strftime('%d/%m/%Y'),
+                    'days_remaining': days_remaining,
+                    'fulfillment_rate': fulfillment_rate,
+                    'is_overdue': days_remaining < 0,
+                })
+            
+            # Clientes con peor tasa de cumplimiento
+            worst_compliance_clients = []
+            for client in ClientModel.objects.filter(is_active=True):
+                client_profiles = Profile.objects.filter(client=client)
+                client_total = client_profiles.count()
+                if client_total == 0:
+                    continue
+                client_completed = client_profiles.filter(status=Profile.STATUS_COMPLETED).count()
+                client_active = client_profiles.exclude(
+                    status__in=[Profile.STATUS_COMPLETED, Profile.STATUS_CANCELLED]
+                ).count()
+                success_rate = round((client_completed / client_total * 100), 1)
+                worst_compliance_clients.append({
+                    'company_name': client.company_name,
+                    'total_profiles': client_total,
+                    'active_profiles': client_active,
+                    'completed_profiles': client_completed,
+                    'success_rate': success_rate,
+                })
+            worst_compliance_clients.sort(key=lambda x: x['success_rate'])
+            worst_compliance_clients = worst_compliance_clients[:5]
+            
             # Perfiles por estado
             profiles_by_status = []
             for status_code, status_name in Profile.STATUS_CHOICES:
@@ -362,7 +427,7 @@ class ClientNotificationService:
             top_profiles = Profile.objects.filter(
                 profile_candidates__applied_at__gte=week_start
             ).annotate(
-                weekly_candidates=Count('profile_candidates')  # ✅ NUEVO NOMBRE
+                weekly_candidates=Count('profile_candidates')
             ).order_by('-weekly_candidates')[:5]
 
             top_profiles_data = []
@@ -370,9 +435,27 @@ class ClientNotificationService:
                 top_profiles_data.append({
                     'position_title': profile.position_title,
                     'client_name': profile.client.company_name,
-                    'candidates_count': profile.weekly_candidates,  # ✅ Usa el valor anotado
+                    'candidates_count': profile.weekly_candidates,
                     'status_display': profile.get_status_display(),
                 })
+            
+            # ═══════════════════════════════════════
+            # GENERAR PDF DEL REPORTE INTERNO
+            # ═══════════════════════════════════════
+            attachments = None
+            try:
+                from .internal_report_pdf import generate_internal_report_pdf
+                pdf_bytes = generate_internal_report_pdf()
+                if pdf_bytes:
+                    pdf_b64 = base64.b64encode(pdf_bytes).decode('utf-8')
+                    attachments = [{
+                        'filename': f'Reporte_Interno_Bausen_{today.strftime("%Y%m%d")}.pdf',
+                        'content': pdf_b64,
+                        'mimetype': 'application/pdf',
+                    }]
+                    logger.info("PDF del reporte interno generado y adjuntado exitosamente")
+            except Exception as e:
+                logger.error(f"Error generando PDF del reporte interno: {e}")
             
             # Contexto del reporte
             context = {
@@ -389,27 +472,53 @@ class ClientNotificationService:
                 'avg_matching': round(avg_matching, 1),
                 'profiles_by_status': profiles_by_status,
                 'top_profiles': top_profiles_data,
+                # Nuevos datos
+                'total_clients': total_clients,
+                'compliance_rate': compliance_rate,
+                'profiles_with_deadlines': profiles_with_deadlines,
+                'worst_compliance_clients': worst_compliance_clients,
                 'site_name': getattr(settings, 'SITE_NAME', 'PReclutamiento'),
                 'dashboard_url': f"{settings.SITE_URL}/director/",
             }
             
             # Enviar reporte a cada destinatario
             sent_count = 0
-            for user in recipients:
-                try:
-                    context['user_name'] = user.get_full_name()
-                    
-                    from .tasks import send_client_email_task
-                    send_client_email_task.delay(
-                        template_name='weekly_general_report',
-                        recipient_email=user.email,
-                        context=context
-                    )
-                    sent_count += 1
-                    
-                except Exception as e:
-                    logger.error(f"Error enviando reporte general a {user.email}: {e}")
-                    continue
+            
+            if override_recipients:
+                # Modo de prueba: enviar a emails específicos
+                for email_addr in override_recipients:
+                    try:
+                        context['user_name'] = email_addr.split('@')[0].replace('.', ' ').title()
+                        
+                        from .tasks import send_client_email_task
+                        send_client_email_task.delay(
+                            template_name='weekly_general_report',
+                            recipient_email=email_addr,
+                            context=context,
+                            attachments=attachments
+                        )
+                        sent_count += 1
+                        
+                    except Exception as e:
+                        logger.error(f"Error enviando reporte general a {email_addr}: {e}")
+                        continue
+            else:
+                for user in recipients:
+                    try:
+                        context['user_name'] = user.get_full_name()
+                        
+                        from .tasks import send_client_email_task
+                        send_client_email_task.delay(
+                            template_name='weekly_general_report',
+                            recipient_email=user.email,
+                            context=context,
+                            attachments=attachments
+                        )
+                        sent_count += 1
+                        
+                    except Exception as e:
+                        logger.error(f"Error enviando reporte general a {user.email}: {e}")
+                        continue
             
             logger.info(f"Reporte general semanal enviado a {sent_count} destinatarios")
             return sent_count

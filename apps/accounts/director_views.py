@@ -3715,3 +3715,38 @@ def send_consolidated_report_email(request):
             'message': 'No se pudo enviar el reporte a ningún destinatario',
             'failed': failed,
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated, IsSupervisorOrAbove])
+def send_test_weekly_report(request):
+    """
+    Envía el reporte semanal de prueba a un email específico.
+    POST /api/director/reports/test-weekly-report/
+    Body: { "email": "ejemplo@correo.com" }
+    """
+    try:
+        email = request.data.get('email')
+        if not email:
+            return Response(
+                {'error': 'Se requiere el campo "email"'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        from apps.notifications.client_notifications import ClientNotificationService
+        sent_count = ClientNotificationService.send_weekly_general_report(
+            override_recipients=[email]
+        )
+
+        return Response({
+            'success': True,
+            'message': f'Reporte semanal de prueba enviado a {email}',
+            'sent_count': sent_count,
+        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return Response(
+            {'error': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
