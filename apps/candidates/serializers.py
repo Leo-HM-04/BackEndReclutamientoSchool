@@ -224,6 +224,10 @@ class CandidateDetailSerializer(serializers.ModelSerializer):
 
 class CandidateCreateUpdateSerializer(serializers.ModelSerializer):
     """Serializer para crear y actualizar candidatos"""
+    internal_notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    linkedin_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
+    portfolio_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
+    github_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
     
     class Meta:
         model = Candidate
@@ -286,6 +290,11 @@ class CandidateCreateUpdateSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Validaciones a nivel de objeto"""
+        # Normalizar campos opcionales para aceptar null o vacío sin romper creación/edición
+        for field in ['internal_notes', 'linkedin_url', 'portfolio_url', 'github_url']:
+            if field in data and data[field] is None:
+                data[field] = ''
+
         # Validar expectativas salariales
         salary_min = data.get('salary_expectation_min')
         salary_max = data.get('salary_expectation_max')
