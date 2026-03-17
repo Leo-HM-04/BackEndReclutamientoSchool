@@ -521,7 +521,7 @@ class ClientNotificationService:
         headers = {
             'Content-Type': 'application/json',
         }
-        internal_token = getattr(settings, 'INTERNAL_REPORT_TOKEN', '')
+        internal_token = os.getenv('INTERNAL_REPORT_TOKEN') or getattr(settings, 'INTERNAL_REPORT_TOKEN', '')
         if internal_token:
             headers['x-internal-report-token'] = internal_token
 
