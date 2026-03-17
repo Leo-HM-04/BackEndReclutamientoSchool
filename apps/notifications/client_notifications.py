@@ -489,21 +489,33 @@ class ClientNotificationService:
     @staticmethod
     def _generate_internal_report_pdf_from_frontend(report_data):
         """Solicita al frontend la generación del PDF interno usando jsPDF."""
-        frontend_url = (
-            os.getenv('INTERNAL_REPORT_FRONTEND_URL')
-            or getattr(settings, 'INTERNAL_REPORT_FRONTEND_URL', None)
-            or os.getenv('FRONTEND_URL')
-            or getattr(settings, 'FRONTEND_URL', None)
-            or getattr(settings, 'NEXT_PUBLIC_SITE_URL', None)
-            or 'http://localhost:3000'
-        ).rstrip('/')
-
-        endpoints = [
-            f"{frontend_url}/internal-report-pdf",
-            f"{frontend_url}/internal-report-pdf/",
-            f"{frontend_url}/api/internal-report-pdf",
-            f"{frontend_url}/api/internal-report-pdf/",
+        base_urls = [
+            os.getenv('INTERNAL_REPORT_FRONTEND_URL'),
+            getattr(settings, 'INTERNAL_REPORT_FRONTEND_URL', None),
+            os.getenv('FRONTEND_URL'),
+            getattr(settings, 'FRONTEND_URL', None),
+            os.getenv('SITE_URL'),
+            getattr(settings, 'SITE_URL', None),
+            getattr(settings, 'NEXT_PUBLIC_SITE_URL', None),
+            'http://localhost:3000',
         ]
+
+        normalized_base_urls = []
+        for u in base_urls:
+            if not u:
+                continue
+            nu = str(u).rstrip('/')
+            if nu not in normalized_base_urls:
+                normalized_base_urls.append(nu)
+
+        endpoints = []
+        for base in normalized_base_urls:
+            endpoints.extend([
+                f"{base}/internal-report-pdf",
+                f"{base}/internal-report-pdf/",
+                f"{base}/api/internal-report-pdf",
+                f"{base}/api/internal-report-pdf/",
+            ])
 
         payload = json.dumps(report_data).encode('utf-8')
         headers = {
@@ -523,7 +535,7 @@ class ClientNotificationService:
             )
 
             try:
-                with urllib.request.urlopen(request, timeout=120) as response:
+                with urllib.request.urlopen(request, timeout=25) as response:
                     response_content_type = (response.headers.get('Content-Type') or '').lower()
                     response_bytes = response.read()
                     if response.status == 200 and 'application/pdf' in response_content_type and response_bytes:
