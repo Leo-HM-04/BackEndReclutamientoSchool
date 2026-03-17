@@ -52,6 +52,8 @@ services:
       - "8001:8000"  # Exposed to host on 8001
     env_file:
       - .env.production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
@@ -69,6 +71,8 @@ services:
       - ./apps:/app/apps  # Mount source code for live fixes
     env_file:
       - .env.production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - db
       - redis
@@ -84,6 +88,8 @@ services:
       - ./apps:/app/apps  # Mount source code for live fixes
     env_file:
       - .env.production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - db
       - redis

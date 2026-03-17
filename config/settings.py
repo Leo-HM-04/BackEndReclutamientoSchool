@@ -44,6 +44,7 @@ SITE_NAME = 'PReclutamiento'
 SITE_URL = config('SITE_URL', default='http://localhost:3000')
 FRONTEND_URL = config('FRONTEND_URL', default=SITE_URL)
 INTERNAL_REPORT_TOKEN = config('INTERNAL_REPORT_TOKEN', default='')
+INTERNAL_REPORT_FRONTEND_URL = config('INTERNAL_REPORT_FRONTEND_URL', default=FRONTEND_URL)
 SUPPORT_EMAIL = 'soporte@tudominio.com'  # ← CAMBIAR
 
 

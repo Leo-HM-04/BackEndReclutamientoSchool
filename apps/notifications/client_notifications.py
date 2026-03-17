@@ -7,6 +7,7 @@ from django.conf import settings
 from django.utils import timezone
 from datetime import timedelta
 import json
+import os
 import urllib.request
 import urllib.error
 from .services import NotificationService
@@ -489,7 +490,10 @@ class ClientNotificationService:
     def _generate_internal_report_pdf_from_frontend(report_data):
         """Solicita al frontend la generación del PDF interno usando jsPDF."""
         frontend_url = (
-            getattr(settings, 'FRONTEND_URL', None)
+            os.getenv('INTERNAL_REPORT_FRONTEND_URL')
+            or getattr(settings, 'INTERNAL_REPORT_FRONTEND_URL', None)
+            or os.getenv('FRONTEND_URL')
+            or getattr(settings, 'FRONTEND_URL', None)
             or getattr(settings, 'NEXT_PUBLIC_SITE_URL', None)
             or 'http://localhost:3000'
         ).rstrip('/')
