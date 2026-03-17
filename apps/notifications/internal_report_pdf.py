@@ -77,6 +77,9 @@ def generate_internal_report_pdf():
     Returns:
         bytes: Contenido del PDF en bytes, o None si falla.
     """
+    logger.warning("Generador backend de reporte interno deshabilitado. Usar generador de frontend vía /api/internal-report-pdf")
+    return None
+
     try:
         from reportlab.lib.pagesizes import letter
         from reportlab.lib import colors

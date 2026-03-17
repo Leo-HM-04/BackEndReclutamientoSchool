@@ -41,7 +41,9 @@ SYSTEM_BCC_EMAIL = 'automatizaciones@bechapra.com.mx'  # ← CAMBIAR (mismo que 
 # ══════════════════════════════════════════════════════════════
 
 SITE_NAME = 'PReclutamiento'
-SITE_URL = 'http://localhost:3000'  # ← Cambiar en producción
+SITE_URL = config('SITE_URL', default='http://localhost:3000')
+FRONTEND_URL = config('FRONTEND_URL', default=SITE_URL)
+INTERNAL_REPORT_TOKEN = config('INTERNAL_REPORT_TOKEN', default='')
 SUPPORT_EMAIL = 'soporte@tudominio.com'  # ← CAMBIAR
 
 
