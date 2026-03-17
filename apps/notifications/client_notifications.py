@@ -497,7 +497,13 @@ class ClientNotificationService:
             or getattr(settings, 'NEXT_PUBLIC_SITE_URL', None)
             or 'http://localhost:3000'
         ).rstrip('/')
-        endpoint = f"{frontend_url}/internal-report-pdf"
+
+        endpoints = [
+            f"{frontend_url}/internal-report-pdf",
+            f"{frontend_url}/internal-report-pdf/",
+            f"{frontend_url}/api/internal-report-pdf",
+            f"{frontend_url}/api/internal-report-pdf/",
+        ]
 
         payload = json.dumps(report_data).encode('utf-8')
         headers = {
@@ -507,26 +513,39 @@ class ClientNotificationService:
         if internal_token:
             headers['x-internal-report-token'] = internal_token
 
-        request = urllib.request.Request(
-            endpoint,
-            data=payload,
-            headers=headers,
-            method='POST'
-        )
+        last_error = None
+        for endpoint in endpoints:
+            request = urllib.request.Request(
+                endpoint,
+                data=payload,
+                headers=headers,
+                method='POST'
+            )
 
-        try:
-            with urllib.request.urlopen(request, timeout=120) as response:
-                return response.read()
-        except urllib.error.HTTPError as e:
             try:
-                response_body = e.read().decode('utf-8', errors='ignore')
-            except Exception:
-                response_body = ''
-            logger.error(f"Error HTTP generando PDF desde frontend ({e.code}): {response_body}")
-            return None
-        except Exception as e:
-            logger.error(f"Error conectando con frontend para generar PDF: {e}")
-            return None
+                with urllib.request.urlopen(request, timeout=120) as response:
+                    response_content_type = (response.headers.get('Content-Type') or '').lower()
+                    response_bytes = response.read()
+                    if response.status == 200 and 'application/pdf' in response_content_type and response_bytes:
+                        logger.info(f"PDF interno generado correctamente desde endpoint {endpoint}")
+                        return response_bytes
+                    logger.warning(
+                        f"Respuesta no válida al generar PDF desde {endpoint}. "
+                        f"status={response.status}, content-type={response_content_type}, bytes={len(response_bytes)}"
+                    )
+            except urllib.error.HTTPError as e:
+                try:
+                    response_body = e.read().decode('utf-8', errors='ignore')
+                except Exception:
+                    response_body = ''
+                last_error = f"HTTP {e.code} en {endpoint}: {response_body}"
+                logger.warning(last_error)
+            except Exception as e:
+                last_error = f"Error conectando a {endpoint}: {e}"
+                logger.warning(last_error)
+
+        logger.error(f"No se pudo generar PDF interno desde frontend. Último error: {last_error}")
+        return None
     
     @staticmethod
     def send_weekly_general_report(override_recipients=None):
@@ -727,6 +746,9 @@ class ClientNotificationService:
                 # Logos para email HTML (embebidos como data URI para evitar adjuntos)
                 'bausen_logo': BAUSEN_LOGO_BASE64,
                 'bausen_logo_white': BAUSEN_LOGO_WHITE_BASE64,
+                # CIDs para plantillas que usen imágenes inline adjuntas
+                'bausen_logo_cid': 'bausen_logo',
+                'bausen_logo_white_cid': 'bausen_logo_white',
             }
             
             # Enviar reporte a cada destinatario
