@@ -755,12 +755,14 @@ class ClientNotificationService:
                 'worst_compliance_clients': worst_compliance_clients,
                 'site_name': getattr(settings, 'SITE_NAME', 'PReclutamiento'),
                 'dashboard_url': f"{settings.SITE_URL}/director/",
-                # Logos para email HTML (embebidos como data URI para evitar adjuntos)
-                'bausen_logo': BAUSEN_LOGO_BASE64,
-                'bausen_logo_white': BAUSEN_LOGO_WHITE_BASE64,
-                # CIDs para plantillas que usen imágenes inline adjuntas
+                # Logos por CID (máxima compatibilidad en clientes de correo)
+                'bausen_logo': 'cid:bausen_logo',
+                'bausen_logo_white': 'cid:bausen_logo_white',
                 'bausen_logo_cid': 'bausen_logo',
                 'bausen_logo_white_cid': 'bausen_logo_white',
+                # Data URI disponible por si alguna plantilla lo requiere explícitamente
+                'bausen_logo_data': BAUSEN_LOGO_BASE64,
+                'bausen_logo_white_data': BAUSEN_LOGO_WHITE_BASE64,
             }
             
             # Enviar reporte a cada destinatario

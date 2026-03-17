@@ -153,6 +153,9 @@ def send_client_email_task(self, template_name, recipient_email, context, attach
                 try:
                     att_content = base64.b64decode(att['content'])
                     email.attach(att['filename'], att_content, att['mimetype'])
+                    logger.info(
+                        f"Adjunto agregado al email {recipient_email}: {att.get('filename')} ({len(att_content)} bytes)"
+                    )
                 except Exception:
                     pass
         
