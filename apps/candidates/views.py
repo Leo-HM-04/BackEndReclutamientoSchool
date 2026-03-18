@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from django.utils import timezone
 from django.db.models import Count, Q
+from django.db import transaction
 from datetime import datetime, timedelta
 import csv
 import io
@@ -34,6 +35,7 @@ from .serializers import (
     CandidateNoteSerializer,
     CandidateStatusChangeSerializer,
     CandidateAssignSerializer,
+    BulkCandidateAssignSerializer,
     CandidateStatsSerializer,
     CandidateMatchSerializer,
     BulkCandidateUploadSerializer,
@@ -409,6 +411,78 @@ class CandidateViewSet(viewsets.ModelViewSet):
             }, status=status.HTTP_201_CREATED)
         
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=False, methods=['post'])
+    def bulk_assign_to_profile(self, request):
+        """
+        Asignar múltiples candidatos a un perfil.
+
+        Body:
+        {
+            "candidate_ids": [1,2,3],
+            "profile_id": 10,
+            "notes": "Aplicación masiva",
+            "skip_existing": true
+        }
+        """
+        serializer = BulkCandidateAssignSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        candidate_ids = serializer.validated_data['candidate_ids']
+        profile_id = serializer.validated_data['profile_id']
+        notes = serializer.validated_data.get('notes', '')
+        skip_existing = serializer.validated_data.get('skip_existing', True)
+
+        existing_candidate_ids = set(
+            Candidate.objects.filter(id__in=candidate_ids).values_list('id', flat=True)
+        )
+        missing_candidate_ids = [cid for cid in candidate_ids if cid not in existing_candidate_ids]
+
+        existing_application_ids = set(
+            CandidateProfile.objects.filter(
+                candidate_id__in=candidate_ids,
+                profile_id=profile_id
+            ).values_list('candidate_id', flat=True)
+        )
+
+        if not skip_existing and existing_application_ids:
+            return Response({
+                'error': 'Uno o más candidatos ya tienen aplicación para esta vacante',
+                'existing_candidate_ids': sorted(existing_application_ids),
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        to_create_ids = [
+            cid for cid in candidate_ids
+            if cid in existing_candidate_ids and cid not in existing_application_ids
+        ]
+
+        created_count = 0
+        created_candidate_ids = []
+
+        with transaction.atomic():
+            applications_to_create = [
+                CandidateProfile(
+                    candidate_id=cid,
+                    profile_id=profile_id,
+                    notes=notes,
+                )
+                for cid in to_create_ids
+            ]
+            if applications_to_create:
+                created = CandidateProfile.objects.bulk_create(applications_to_create)
+                created_count = len(created)
+                created_candidate_ids = [app.candidate_id for app in created]
+
+        return Response({
+            'message': f'Asignación masiva completada. {created_count} aplicación(es) creada(s).',
+            'profile_id': profile_id,
+            'requested_candidate_ids': candidate_ids,
+            'created_count': created_count,
+            'created_candidate_ids': created_candidate_ids,
+            'skipped_existing_candidate_ids': sorted(existing_application_ids),
+            'missing_candidate_ids': missing_candidate_ids,
+        }, status=status.HTTP_201_CREATED if created_count > 0 else status.HTTP_200_OK)
     
     @action(detail=True, methods=['get'])
     def applications(self, request, pk=None):

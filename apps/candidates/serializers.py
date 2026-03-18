@@ -377,6 +377,31 @@ class CandidateAssignSerializer(serializers.Serializer):
         return value
 
 
+class BulkCandidateAssignSerializer(serializers.Serializer):
+    """Serializer para asignar múltiples candidatos a un perfil."""
+    candidate_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=True,
+        min_length=1,
+    )
+    profile_id = serializers.IntegerField(required=True)
+    notes = serializers.CharField(required=False, allow_blank=True, default='')
+    skip_existing = serializers.BooleanField(required=False, default=True)
+
+    def validate_profile_id(self, value):
+        try:
+            Profile.objects.get(pk=value)
+        except Profile.DoesNotExist:
+            raise serializers.ValidationError("El perfil no existe")
+        return value
+
+    def validate_candidate_ids(self, value):
+        unique_ids = list(dict.fromkeys(value))
+        if not unique_ids:
+            raise serializers.ValidationError("Debes enviar al menos un candidato")
+        return unique_ids
+
+
 class CandidateStatsSerializer(serializers.Serializer):
     """Serializer para estadísticas de candidatos"""
     total_candidates = serializers.IntegerField()
