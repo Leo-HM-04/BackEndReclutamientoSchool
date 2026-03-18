@@ -155,6 +155,7 @@ class CandidateListSerializer(serializers.ModelSerializer):
     active_applications = serializers.IntegerField(read_only=True)
     latest_application_status = serializers.SerializerMethodField()
     latest_application_status_display = serializers.SerializerMethodField()
+    current_applied_position = serializers.SerializerMethodField()
     candidate_profiles = serializers.SerializerMethodField()
     
     class Meta:
@@ -178,9 +179,19 @@ class CandidateListSerializer(serializers.ModelSerializer):
             'active_applications',
             'latest_application_status',
             'latest_application_status_display',
+            'current_applied_position',
             'candidate_profiles',
             'created_at',
         ]
+
+    def _get_current_active_application(self, obj):
+        """Obtiene la aplicación activa más reciente del candidato."""
+        return obj.candidate_profiles.exclude(
+            status__in=[
+                CandidateProfile.STATUS_REJECTED,
+                CandidateProfile.STATUS_WITHDRAWN,
+            ]
+        ).order_by('-applied_at').first()
     
     def get_latest_application_status(self, obj):
         """Obtiene el estado de la aplicación más reciente"""
@@ -191,6 +202,13 @@ class CandidateListSerializer(serializers.ModelSerializer):
         """Obtiene el nombre display del estado de la aplicación más reciente"""
         latest = obj.candidate_profiles.order_by('-applied_at').first()
         return latest.get_status_display() if latest else None
+
+    def get_current_applied_position(self, obj):
+        """Obtiene la vacante/posición activa a la que aplica actualmente."""
+        active_application = self._get_current_active_application(obj)
+        if not active_application or not active_application.profile:
+            return None
+        return active_application.profile.position_title
     
     def get_candidate_profiles(self, obj):
         """Obtiene lista de aplicaciones del candidato con solo id y profile"""

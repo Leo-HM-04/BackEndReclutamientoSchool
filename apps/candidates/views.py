@@ -296,7 +296,7 @@ class CandidateViewSet(viewsets.ModelViewSet):
             'created_by'
         ).prefetch_related(
             'documents',
-            'candidate_profiles',
+            'candidate_profiles__profile',
             'status_history',
             'notes'
         )
