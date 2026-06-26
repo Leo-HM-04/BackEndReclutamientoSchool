@@ -24,6 +24,8 @@ from .models import (
     CandidateDocument,
     CandidateStatusHistory,
     CandidateNote,
+    ExternalCandidate,
+    ExternalCandidateSearch,
 )
 from .serializers import (
     CandidateListSerializer,
@@ -683,42 +685,92 @@ class CandidateViewSet(viewsets.ModelViewSet):
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         
+        from apps.data_quality.services.cleaning import (
+            clean_text, normalize_email, normalize_phone, safe_int,
+        )
+        from apps.data_quality.services.validation import is_valid_email
+
         csv_file = request.FILES['file']
-        decoded_file = csv_file.read().decode('utf-8')
+        # utf-8-sig + errors='replace' para tolerar BOM de Excel y bytes rotos.
+        decoded_file = csv_file.read().decode('utf-8-sig', errors='replace')
         io_string = io.StringIO(decoded_file)
         reader = csv.DictReader(io_string)
-        
+
         created_count = 0
+        skipped_count = 0
         errors = []
-        
+
+        # Correos ya existentes en BD (normalizados) y correos vistos durante
+        # este archivo, para distinguir el origen del duplicado.
+        existing_emails = {
+            (e or '').strip().lower()
+            for e in Candidate.objects.values_list('email', flat=True)
+        }
+        seen_in_file = set()
+
         for row_num, row in enumerate(reader, start=2):
             try:
-                # Verificar si ya existe el email
-                if Candidate.objects.filter(email=row['email']).exists():
-                    errors.append(f"Fila {row_num}: Email {row['email']} ya existe")
+                # --- Limpieza y normalización de campos ---
+                first_name = clean_text(row.get('first_name'))
+                last_name = clean_text(row.get('last_name'))
+                email = normalize_email(row.get('email'))
+
+                # --- Validación de requeridos y formato ---
+                if not first_name or not last_name or not email:
+                    errors.append(
+                        f"Fila {row_num}: faltan campos requeridos "
+                        f"(first_name, last_name y email son obligatorios)."
+                    )
                     continue
-                
+                if not is_valid_email(email):
+                    errors.append(
+                        f"Fila {row_num}: el correo «{email}» no tiene un formato válido."
+                    )
+                    continue
+
+                # --- Detección de duplicados (case-insensitive) ---
+                if email in existing_emails:
+                    skipped_count += 1
+                    errors.append(
+                        f"Fila {row_num}: el correo «{email}» ya existe en el "
+                        f"sistema; registro omitido para evitar duplicados."
+                    )
+                    continue
+                if email in seen_in_file:
+                    skipped_count += 1
+                    errors.append(
+                        f"Fila {row_num}: el correo «{email}» está duplicado "
+                        f"dentro del archivo; sólo se registra la primera aparición."
+                    )
+                    continue
+
                 # Crear candidato
                 Candidate.objects.create(
-                    first_name=row['first_name'],
-                    last_name=row['last_name'],
-                    email=row['email'],
-                    phone=row.get('phone', ''),
-                    city=row.get('city', ''),
-                    state=row.get('state', ''),
-                    current_position=row.get('current_position', ''),
-                    years_of_experience=int(row.get('years_of_experience', 0)),
-                    education_level=row.get('education_level', ''),
+                    first_name=first_name,
+                    last_name=last_name,
+                    email=email,
+                    phone=normalize_phone(row.get('phone', '')),
+                    city=clean_text(row.get('city', '')),
+                    state=clean_text(row.get('state', '')),
+                    current_position=clean_text(row.get('current_position', '')),
+                    years_of_experience=safe_int(row.get('years_of_experience', 0)),
+                    education_level=clean_text(row.get('education_level', '')),
                     created_by=request.user
                 )
+                seen_in_file.add(email)
                 created_count += 1
-                
+
             except Exception as e:
                 errors.append(f"Fila {row_num}: {str(e)}")
-        
+
         return Response({
-            'message': f'{created_count} candidatos creados exitosamente',
+            'message': (
+                f'{created_count} candidatos creados, '
+                f'{skipped_count} omitidos por duplicado, '
+                f'{len(errors)} fila(s) con avisos.'
+            ),
             'created': created_count,
+            'skipped': skipped_count,
             'errors': errors
         })
 
@@ -797,7 +849,234 @@ class CandidateNoteViewSet(viewsets.ModelViewSet):
     
     ordering_fields = ['created_at']
     ordering = ['-created_at']
-    
+
     def perform_create(self, serializer):
         """Al crear, asigna el usuario que creó la nota"""
         serializer.save(created_by=self.request.user)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÓDULO: TALENTO EXTERNO (People Data Labs)
+# ══════════════════════════════════════════════════════════════════════════════
+
+class ExternalCandidateSearchViewSet(viewsets.ViewSet):
+    """
+    Endpoints para búsqueda de talento externo via PDL.
+
+    POST /api/candidates/external-search/           → inicia búsqueda para un profile_id
+    GET  /api/candidates/external-search/{id}/      → estado de una búsqueda
+    GET  /api/candidates/external-search/list/      → historial de búsquedas
+    """
+    permission_classes = [IsAuthenticated]
+
+    def create(self, request):
+        """Inicia una nueva búsqueda PDL para el perfil indicado."""
+        from .tasks import search_pdl_candidates
+        from apps.profiles.models import Profile
+
+        profile_id = request.data.get('profile_id')
+        if not profile_id:
+            return Response({'error': 'Se requiere profile_id'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            profile = Profile.objects.get(pk=profile_id)
+        except Profile.DoesNotExist:
+            return Response({'error': 'Perfil no encontrado'}, status=status.HTTP_404_NOT_FOUND)
+
+        if not getattr(settings, 'PDL_API_KEY', ''):
+            return Response(
+                {'error': 'PDL_API_KEY no configurada. Agrega tu API key al archivo .env del backend.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        search = ExternalCandidateSearch.objects.create(
+            profile=profile,
+            requested_by=request.user,
+        )
+
+        try:
+            task = search_pdl_candidates.delay(search.pk)
+            search.task_id = task.id
+            search.save(update_fields=['task_id'])
+            task_id = task.id
+        except Exception:
+            # Celery no disponible — ejecutar síncronamente
+            search_pdl_candidates(search.pk)
+            search.refresh_from_db()
+            task_id = ''
+
+        return Response({
+            'search_id': search.pk,
+            'task_id': task_id,
+            'status': search.status,
+            'profile_id': profile.pk,
+            'profile_title': profile.position_title,
+        }, status=status.HTTP_202_ACCEPTED)
+
+    def retrieve(self, request, pk=None):
+        """Devuelve el estado y resultados de una búsqueda."""
+        try:
+            search = ExternalCandidateSearch.objects.select_related('profile', 'requested_by').get(pk=pk)
+        except ExternalCandidateSearch.DoesNotExist:
+            return Response({'error': 'Búsqueda no encontrada'}, status=status.HTTP_404_NOT_FOUND)
+
+        candidates = ExternalCandidate.objects.filter(profile=search.profile).order_by('-match_score', '-found_at')
+        candidates_data = [
+            {
+                'id': c.pk,
+                'full_name': c.full_name,
+                'job_title': c.job_title,
+                'company': c.company,
+                'industry': c.industry,
+                'city': c.city,
+                'state': c.state,
+                'country': c.country,
+                'skills': c.skills,
+                'work_history': c.work_history,
+                'education': c.education,
+                'linkedin_url': c.linkedin_url,
+                'match_score': c.match_score,
+                'status': c.status,
+                'found_at': c.found_at,
+            }
+            for c in candidates
+        ]
+
+        return Response({
+            'search_id': search.pk,
+            'status': search.status,
+            'results_count': search.results_count,
+            'credits_used': search.credits_used,
+            'error_message': search.error_message,
+            'created_at': search.created_at,
+            'completed_at': search.completed_at,
+            'profile_id': search.profile.pk,
+            'profile_title': search.profile.position_title,
+            'candidates': candidates_data,
+        })
+
+    @action(detail=False, methods=['get'], url_path='list')
+    def list_searches(self, request):
+        """Lista historial de búsquedas, filtrable por profile_id."""
+        qs = ExternalCandidateSearch.objects.select_related('profile', 'requested_by').order_by('-created_at')
+        profile_id = request.query_params.get('profile_id')
+        if profile_id:
+            qs = qs.filter(profile_id=profile_id)
+        data = [
+            {
+                'id': s.pk,
+                'profile_id': s.profile.pk,
+                'profile_title': s.profile.position_title,
+                'status': s.status,
+                'results_count': s.results_count,
+                'credits_used': s.credits_used,
+                'created_at': s.created_at,
+                'completed_at': s.completed_at,
+            }
+            for s in qs[:50]
+        ]
+        return Response(data)
+
+
+class ExternalCandidateViewSet(viewsets.ViewSet):
+    """
+    Endpoints para gestionar candidatos externos encontrados.
+
+    GET   /api/candidates/external/             → lista por profile_id
+    PATCH /api/candidates/external/{id}/        → actualizar estado / notas
+    POST  /api/candidates/external/{id}/import/ → importar como candidato interno
+    """
+    permission_classes = [IsAuthenticated]
+
+    def list(self, request):
+        profile_id = request.query_params.get('profile_id')
+        qs = ExternalCandidate.objects.order_by('-match_score', '-found_at')
+        if profile_id:
+            qs = qs.filter(profile_id=profile_id)
+        data = [
+            {
+                'id': c.pk,
+                'full_name': c.full_name,
+                'first_name': c.first_name,
+                'last_name': c.last_name,
+                'job_title': c.job_title,
+                'company': c.company,
+                'industry': c.industry,
+                'city': c.city,
+                'state': c.state,
+                'country': c.country,
+                'skills': c.skills,
+                'work_history': c.work_history,
+                'education': c.education,
+                'linkedin_url': c.linkedin_url,
+                'match_score': c.match_score,
+                'status': c.status,
+                'notes': c.notes,
+                'source': c.source,
+                'found_at': c.found_at,
+                'imported_candidate_id': c.imported_candidate_id,
+                'profile_id': c.profile_id,
+            }
+            for c in qs
+        ]
+        return Response(data)
+
+    def partial_update(self, request, pk=None):
+        """Actualiza estado y/o notas de un candidato externo."""
+        try:
+            candidate = ExternalCandidate.objects.get(pk=pk)
+        except ExternalCandidate.DoesNotExist:
+            return Response({'error': 'No encontrado'}, status=status.HTTP_404_NOT_FOUND)
+
+        allowed_fields = {'status', 'notes'}
+        update_fields = []
+        for field in allowed_fields:
+            if field in request.data:
+                setattr(candidate, field, request.data[field])
+                update_fields.append(field)
+        if update_fields:
+            candidate.save(update_fields=update_fields)
+
+        return Response({'id': candidate.pk, 'status': candidate.status, 'notes': candidate.notes})
+
+    @action(detail=True, methods=['post'], url_path='import')
+    def import_candidate(self, request, pk=None):
+        """Crea un candidato interno a partir del candidato externo."""
+        try:
+            ext = ExternalCandidate.objects.select_related('profile').get(pk=pk)
+        except ExternalCandidate.DoesNotExist:
+            return Response({'error': 'No encontrado'}, status=status.HTTP_404_NOT_FOUND)
+
+        if ext.imported_candidate:
+            return Response(
+                {'error': 'Este candidato ya fue importado', 'candidate_id': ext.imported_candidate.pk},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            # Email único: si no hay email real, generamos uno placeholder
+            email = ext.email or f"ext_{ext.external_id or ext.pk}@externo.noemail"
+
+            if Candidate.objects.filter(email=email).exists():
+                internal = Candidate.objects.get(email=email)
+            else:
+                internal = Candidate.objects.create(
+                    first_name=ext.first_name or ext.full_name.split()[0],
+                    last_name=ext.last_name or (' '.join(ext.full_name.split()[1:]) or ''),
+                    email=email,
+                    city=ext.city or 'Sin especificar',
+                    state=ext.state or 'Sin especificar',
+                    country=ext.country or 'México',
+                    linkedin_url=ext.linkedin_url,
+                    current_position=ext.job_title,
+                    current_company=ext.company,
+                    status=Candidate.STATUS_NEW,
+                    created_by=request.user,
+                    internal_notes=f"Importado desde {ext.get_source_display()} el {timezone.now().strftime('%Y-%m-%d')}",
+                )
+
+            ext.status = ExternalCandidate.STATUS_IMPORTED
+            ext.imported_candidate = internal
+            ext.save(update_fields=['status', 'imported_candidate'])
+
+        return Response({'candidate_id': internal.pk, 'message': 'Candidato importado exitosamente'}, status=status.HTTP_201_CREATED)

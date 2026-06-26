@@ -20,6 +20,55 @@ ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='*').split(',')
 ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
 
 # ══════════════════════════════════════════════════════════════
+# MÓDULOS PORTADOS: Entrevistas Bot, Reuniones (Teams), Talento
+# Externo (PDL) y Verificación de Cédula Profesional (SEP/RNP).
+# Todas las integraciones degradan con elegancia si falta la clave.
+# ══════════════════════════════════════════════════════════════
+
+# ── Gemini AI (Google) — Generación de preguntas y análisis de entrevista ──────
+GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
+
+# ── Groq Whisper — Transcripción de audio del bot de entrevistas ───────────────
+GROQ_API_KEY = config('GROQ_API_KEY', default='')
+
+# ── Kokoro TTS (voz local del bot de entrevistas) ──────────────────────────────
+KOKORO_ENABLED = config('KOKORO_ENABLED', default=True, cast=bool)
+KOKORO_VOICE_ID = config('KOKORO_VOICE_ID', default='ef_dora')
+KOKORO_AVAILABLE_VOICES = [
+    voice.strip()
+    for voice in config(
+        'KOKORO_AVAILABLE_VOICES',
+        default='ef_dora,em_alex,em_santa',
+    ).split(',')
+    if voice.strip()
+]
+KOKORO_MODEL_DIR = config('KOKORO_MODEL_DIR', default=str(BASE_DIR / '.cache' / 'kokoro'))
+KOKORO_CACHE_DIR = config('KOKORO_CACHE_DIR', default=str(BASE_DIR / 'media' / 'tts_cache'))
+KOKORO_MODEL_FILENAME = config('KOKORO_MODEL_FILENAME', default='kokoro-v1.0.onnx')
+KOKORO_VOICES_FILENAME = config('KOKORO_VOICES_FILENAME', default='voices-v1.0.bin')
+KOKORO_SPEED = config('KOKORO_SPEED', default=0.95, cast=float)
+KOKORO_TRIM_SILENCE = config('KOKORO_TRIM_SILENCE', default=True, cast=bool)
+KOKORO_ONNX_PROVIDER = config('KOKORO_ONNX_PROVIDER', default='CPUExecutionProvider')
+
+# ── People Data Labs — Búsqueda de Talento Externo ─────────────────────────────
+PDL_API_KEY = config('PDL_API_KEY', default='')
+
+# ── SEP / RNP — Verificación oficial de Cédula Profesional ─────────────────────
+SEP_RNP_API_URL = config('SEP_RNP_API_URL', default='https://cedulaprofesional.sep.gob.mx/api')
+SEP_RNP_TOKEN_API_URL = config('SEP_RNP_TOKEN_API_URL', default=SEP_RNP_API_URL)
+SEP_RNP_CLIENT_ID = config('SEP_RNP_CLIENT_ID', default='rnp-angular-app-prod')
+SEP_RNP_API_KEY = config('SEP_RNP_API_KEY', default='65da8s675f8s75fda675s8d76as87d5as675da')
+SEP_RNP_REQUEST_TIMEOUT = config('SEP_RNP_REQUEST_TIMEOUT', default=20, cast=int)
+SEP_RNP_TOKEN_CACHE_SECONDS = config('SEP_RNP_TOKEN_CACHE_SECONDS', default=900, cast=int)
+
+# ── Microsoft Teams (Graph API - client_credentials flow) ──────────────────────
+# Si AZURE_* queda vacío, las reuniones usan enlace manual (degradación elegante).
+AZURE_TENANT_ID = config('AZURE_TENANT_ID', default='')
+AZURE_CLIENT_ID = config('AZURE_CLIENT_ID', default='')
+AZURE_CLIENT_SECRET = config('AZURE_CLIENT_SECRET', default='')
+TEAMS_ORGANIZER_USER_ID = config('TEAMS_ORGANIZER_USER_ID', default='')
+
+# ══════════════════════════════════════════════════════════════
 # CONFIGURACIÓN DE EMAIL
 # ══════════════════════════════════════════════════════════════
 
@@ -50,9 +99,9 @@ SUPPORT_EMAIL = 'soporte@tudominio.com'  # ← CAMBIAR
 
 INSTALLED_APPS = [
     'daphne',
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
+    'config.mongo_apps.MongoAdminConfig',
+    'config.mongo_apps.MongoAuthConfig',
+    'config.mongo_apps.MongoContentTypesConfig',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
@@ -60,25 +109,29 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'corsheaders',
     'channels',
-    'django_celery_beat',
-    'django_celery_results',
+    'config.mongo_apps.MongoCeleryBeatConfig',
+    'config.mongo_apps.MongoCeleryResultsConfig',
     'django_extensions',
     'apps.accounts',
     'apps.clients',
     'apps.profiles',
     'django_filters',
-    'apps.candidates',
+    'apps.candidates.apps.CandidatesConfig',
     'apps.ai_services.apps.AiServicesConfig',
     'apps.evaluations',
     'apps.notifications',
     'apps.documents',
     'apps.backups',
+    'apps.data_quality.apps.DataQualityConfig',
+    'apps.meetings',
+    'apps.interviews',
 ]
 
 # ══════════════════════════════════════════════════════════════
 # CONFIGURACION DE RESPALDOS
 # ══════════════════════════════════════════════════════════════
 BACKUP_NOTIFY_EMAIL = 'leo.bechapra@gmail.com'
+EMERGENCY_RESTORE_PASSWORD = config('EMERGENCY_RESTORE_PASSWORD', default='Restore2026!')
 
 # ✅ CORREGIDO: Eliminada la duplicación de CorsMiddleware
 MIDDLEWARE = [
@@ -115,12 +168,10 @@ ASGI_APPLICATION = 'config.asgi.application'
 
 DATABASES = {
     'default': {
-        'ENGINE': config('DB_ENGINE', default='django.db.backends.postgresql'),
+        'ENGINE': config('DB_ENGINE', default='django_mongodb_backend'),
         'NAME': config('DB_NAME', default='recruitment_db'),
-        'USER': config('DB_USER', default='postgres'),
-        'PASSWORD': config('DB_PASSWORD', default='postgres'),
-        'HOST': config('DB_HOST', default='db'),
-        'PORT': config('DB_PORT', default='5432'),
+        'HOST': config('DB_HOST', default='localhost'),
+        'PORT': config('DB_PORT', default='27017', cast=int),
     }
 }
 
@@ -132,19 +183,15 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = 'es-mx'
-TIME_ZONE = 'America/Mexico_City'
+TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
-# Subpath configuration (production with /reclutamiento)
-# Configuración para subdirectorio - Hardcoded para producción
-if DEBUG:
-    FORCE_SCRIPT_NAME = ''
-else:
-    FORCE_SCRIPT_NAME = '/reclutamiento'
+# Subpath configuration - solo en producción si es necesario
+FORCE_SCRIPT_NAME = config('FORCE_SCRIPT_NAME', default='')
 
 
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+DEFAULT_AUTO_FIELD = 'django_mongodb_backend.fields.ObjectIdAutoField'
 AUTH_USER_MODEL = 'accounts.User'
 
 
@@ -202,12 +249,12 @@ SIMPLE_JWT = {
 CHANNEL_LAYERS = {
     'default': {
         'BACKEND': 'channels_redis.core.RedisChannelLayer',
-        'CONFIG': {'hosts': [('redis', 6379)]},
+        'CONFIG': {'hosts': [(config('REDIS_HOST', default='localhost'), 6379)]},
     },
 }
 
-CELERY_BROKER_URL = 'redis://redis:6379/0'
-CELERY_RESULT_BACKEND = 'redis://redis:6379/0'
+CELERY_BROKER_URL = config('CELERY_BROKER_URL', default='redis://localhost:6379/0')
+CELERY_RESULT_BACKEND = config('CELERY_RESULT_BACKEND', default='redis://localhost:6379/0')
 CELERY_TIMEZONE = TIME_ZONE
 
 os.makedirs(BASE_DIR / 'logs', exist_ok=True)

@@ -1,6 +1,9 @@
 """
 Views para Servicios de IA
 """
+import logging
+
+from kombu.exceptions import OperationalError
 from rest_framework import viewsets, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -29,6 +32,21 @@ from .tasks import analyze_cv_task, calculate_matching_task, generate_profile_ta
 from apps.candidates.models import Candidate
 from apps.profiles.models import Profile
 from apps.accounts.permissions import IsAdminOrDirector
+
+
+logger = logging.getLogger(__name__)
+
+
+def _dispatch_cv_analysis_task(analysis_id):
+    try:
+        analyze_cv_task.delay(analysis_id)
+    except OperationalError as exc:
+        logger.warning(
+            "Celery broker no disponible para CVAnalysis %s; ejecutando en modo local: %s",
+            analysis_id,
+            exc,
+        )
+        analyze_cv_task.apply(args=[analysis_id])
 
 
 class CVAnalysisViewSet(viewsets.ReadOnlyModelViewSet):
@@ -89,8 +107,7 @@ class CVAnalysisViewSet(viewsets.ReadOnlyModelViewSet):
             created_by=request.user
         )
         
-        # Procesar de forma asíncrona con Celery
-        analyze_cv_task.delay(analysis.id)
+        _dispatch_cv_analysis_task(analysis.id)
         
         return Response({
             'message': 'Análisis iniciado',
@@ -108,8 +125,7 @@ class CVAnalysisViewSet(viewsets.ReadOnlyModelViewSet):
         analysis.error_message = ''
         analysis.save()
         
-        # Procesar de forma asíncrona
-        analyze_cv_task.delay(analysis.id)
+        _dispatch_cv_analysis_task(analysis.id)
         
         return Response({
             'message': 'Reanálisis iniciado',

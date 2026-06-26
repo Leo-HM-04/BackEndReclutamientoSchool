@@ -381,7 +381,7 @@ class EvaluationStartSerializer(serializers.Serializer):
     """
     Serializer para iniciar una evaluación
     """
-    evaluation_id = serializers.IntegerField()
+    evaluation_id = serializers.CharField()
 
 
 class EvaluationSubmitSerializer(serializers.Serializer):

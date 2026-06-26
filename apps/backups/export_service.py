@@ -5,12 +5,21 @@ import os
 import tempfile
 from datetime import datetime
 
-from django.db import connection
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 from .models import BackupLog
 from .services import _get_table_stats
+
+
+def _safe(value):
+    """Convierte ObjectId / tipos no-Excel a str. Devuelve None si el valor es None."""
+    if value is None:
+        return None
+    # bson.ObjectId — y cualquier otro tipo que no sea int/float/str/bool/None
+    if not isinstance(value, (int, float, str, bool)):
+        return str(value)
+    return value
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -70,7 +79,7 @@ def export_backup_to_excel(backup: BackupLog) -> str:
 
     duration = backup.duration_display
     data = [
-        ['ID Respaldo', backup.id],
+        ['ID Respaldo', _safe(backup.id)],
         ['Tipo', backup.get_backup_type_display()],
         ['Operacion', backup.get_operation_display()],
         ['Estado', backup.get_status_display()],
@@ -126,7 +135,7 @@ def export_backup_to_excel(backup: BackupLog) -> str:
         from apps.accounts.models import User
         for user in User.objects.all().order_by('id'):
             ws3.append([
-                user.id,
+                _safe(user.id),
                 user.get_full_name(),
                 user.email,
                 user.role,
@@ -150,7 +159,7 @@ def export_backup_to_excel(backup: BackupLog) -> str:
         from apps.profiles.models import Profile
         for profile in Profile.objects.select_related('client').all().order_by('-id'):
             ws4.append([
-                profile.id,
+                _safe(profile.id),
                 profile.position_title or 'Sin titulo',
                 profile.client.company_name if profile.client else 'N/A',
                 profile.get_status_display(),
@@ -173,7 +182,7 @@ def export_backup_to_excel(backup: BackupLog) -> str:
         from apps.candidates.models import Candidate
         for candidate in Candidate.objects.all().order_by('-id'):
             ws5.append([
-                candidate.id,
+                _safe(candidate.id),
                 f"{candidate.first_name} {candidate.last_name}",
                 candidate.email or 'N/A',
                 candidate.phone or 'N/A',
@@ -197,7 +206,7 @@ def export_backup_to_excel(backup: BackupLog) -> str:
         from apps.clients.models import Client
         for client in Client.objects.all().order_by('-id'):
             ws6.append([
-                client.id,
+                _safe(client.id),
                 client.company_name,
                 client.rfc or 'N/A',
                 client.industry or 'N/A',
@@ -223,7 +232,7 @@ def export_backup_to_excel(backup: BackupLog) -> str:
 
     for bk in BackupLog.objects.select_related('executed_by').order_by('-started_at')[:200]:
         ws7.append([
-            bk.id,
+            _safe(bk.id),
             bk.get_backup_type_display(),
             bk.get_operation_display(),
             bk.get_status_display(),

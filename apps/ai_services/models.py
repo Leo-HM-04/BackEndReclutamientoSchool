@@ -51,8 +51,6 @@ class AIAnalysisHistory(models.Model):
         indexes = [
             models.Index(fields=['analysis_type']),
             models.Index(fields=['-created_at']),
-            models.Index(fields=['profile']),
-            models.Index(fields=['candidate']),
         ]
 
     def __str__(self):
@@ -115,7 +113,6 @@ class CVAnalysis(models.Model):
         indexes = [
             models.Index(fields=['status']),
             models.Index(fields=['-created_at']),
-            models.Index(fields=['candidate']),
         ]
 
     def __str__(self):
@@ -161,8 +158,6 @@ class CandidateProfileMatching(models.Model):
         unique_together = [('candidate', 'profile')]
         indexes = [
             models.Index(fields=['-overall_score']),
-            models.Index(fields=['candidate']),
-            models.Index(fields=['profile']),
             models.Index(fields=['-created_at']),
         ]
 
@@ -216,7 +211,6 @@ class ProfileGeneration(models.Model):
         indexes = [
             models.Index(fields=['status']),
             models.Index(fields=['-created_at']),
-            models.Index(fields=['profile']),
         ]
 
     def __str__(self):
@@ -271,8 +265,6 @@ class AILog(models.Model):
         indexes = [
             models.Index(fields=['action']),
             models.Index(fields=['-created_at']),
-            models.Index(fields=['candidate']),
-            models.Index(fields=['profile']),
         ]
 
     def __str__(self):

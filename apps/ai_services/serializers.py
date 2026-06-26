@@ -57,7 +57,7 @@ class CVAnalysisSerializer(serializers.ModelSerializer):
 
 class CVAnalysisCreateSerializer(serializers.Serializer):
     """Serializer para crear análisis de CV"""
-    candidate_id = serializers.IntegerField(required=True)
+    candidate_id = serializers.CharField(required=True)
     document_file = serializers.FileField(required=True)
     
     def validate_document_file(self, value):
@@ -137,8 +137,8 @@ class CandidateProfileMatchingSerializer(serializers.ModelSerializer):
 
 class MatchingRequestSerializer(serializers.Serializer):
     """Serializer para solicitar matching"""
-    candidate_id = serializers.IntegerField(required=True)
-    profile_id = serializers.IntegerField(required=True)
+    candidate_id = serializers.CharField(required=True)
+    profile_id = serializers.CharField(required=True)
 
 
 class ProfileGenerationSerializer(serializers.ModelSerializer):
@@ -235,14 +235,14 @@ class AILogSerializer(serializers.ModelSerializer):
 
 class SummarizeRequestSerializer(serializers.Serializer):
     """Serializer para solicitar resumen de candidato"""
-    candidate_id = serializers.IntegerField(required=True)
+    candidate_id = serializers.CharField(required=True)
 
 
 class BulkMatchingRequestSerializer(serializers.Serializer):
     """Serializer para matching masivo"""
-    profile_id = serializers.IntegerField(required=True)
+    profile_id = serializers.CharField(required=True)
     candidate_ids = serializers.ListField(
-        child=serializers.IntegerField(),
+        child=serializers.CharField(),
         required=True,
         min_length=1,
         max_length=50

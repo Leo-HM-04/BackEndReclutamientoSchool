@@ -267,7 +267,7 @@ class Notification(models.Model):
         null=True,
         blank=True
     )
-    object_id = models.PositiveIntegerField(null=True, blank=True)
+    object_id = models.CharField(max_length=24, null=True, blank=True)
     related_object = GenericForeignKey('content_type', 'object_id')
     
     # Datos adicionales

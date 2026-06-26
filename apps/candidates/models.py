@@ -634,3 +634,295 @@ class BulkCVUpload(models.Model):
         managed = False  # No crear tabla en BD
         verbose_name = 'Carga Masiva de CVs'
         verbose_name_plural = 'Carga Masiva de CVs'
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÓDULO: VERIFICACIÓN DE CÉDULA PROFESIONAL (OCR + SEP/RNP)
+# Portado del sistema PostgreSQL y adaptado a MongoDB.
+# ══════════════════════════════════════════════════════════════════════════════
+
+class CandidateProfessionalLicenseVerification(models.Model):
+    """
+    Estado persistente de verificación para documentos de cédula profesional.
+
+    Esta entidad desacopla la vida del documento de la verificación oficial,
+    permitiendo OCR específico, comparación interna y consulta asíncrona a SEP
+    sin contaminar el modelo genérico de documentos.
+    """
+
+    SOURCE_SEP_RNP = 'sep_rnp'
+    SOURCE_CHOICES = [
+        (SOURCE_SEP_RNP, 'SEP - Registro Nacional de Profesionistas'),
+    ]
+
+    STATUS_PENDING = 'pending'
+    STATUS_EXTRACTED = 'extracted'
+    STATUS_QUEUED = 'queued'
+    STATUS_VERIFIED = 'verified'
+    STATUS_NOT_FOUND = 'not_found'
+    STATUS_MISMATCH = 'mismatch'
+    STATUS_MANUAL_REVIEW = 'manual_review'
+    STATUS_ERROR = 'error'
+
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pendiente'),
+        (STATUS_EXTRACTED, 'Datos extraídos'),
+        (STATUS_QUEUED, 'En cola para verificación'),
+        (STATUS_VERIFIED, 'Verificada'),
+        (STATUS_NOT_FOUND, 'No encontrada'),
+        (STATUS_MISMATCH, 'Mismatch'),
+        (STATUS_MANUAL_REVIEW, 'Revisión manual'),
+        (STATUS_ERROR, 'Error'),
+    ]
+
+    document = models.OneToOneField(
+        CandidateDocument,
+        on_delete=models.CASCADE,
+        related_name='professional_license_verification',
+        verbose_name='Documento de Cédula',
+    )
+    candidate = models.ForeignKey(
+        Candidate,
+        on_delete=models.CASCADE,
+        related_name='professional_license_verifications',
+        verbose_name='Candidato',
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_PENDING,
+        db_index=True,
+        verbose_name='Estado',
+    )
+    source_system = models.CharField(
+        max_length=20,
+        choices=SOURCE_CHOICES,
+        default=SOURCE_SEP_RNP,
+        verbose_name='Fuente Oficial',
+    )
+    extracted_data = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='Datos Extraídos',
+        help_text='Campos detectados por OCR/parsing interno.',
+    )
+    official_data = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='Datos Oficiales',
+        help_text='Respuesta normalizada obtenida desde la fuente oficial.',
+    )
+    comparison_summary = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='Resumen de Coincidencia',
+        help_text='Resultado comparativo entre OCR interno y fuente oficial.',
+    )
+    evidence_summary = models.TextField(
+        blank=True,
+        verbose_name='Evidencia Resumida',
+        help_text='Resumen operativo mínimo para auditoría y revisión manual.',
+    )
+    attempt_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name='Intentos de Verificación',
+    )
+    last_attempt_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Último Intento',
+    )
+    verified_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Fecha de Verificación',
+    )
+    last_error = models.TextField(
+        blank=True,
+        verbose_name='Último Error',
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name='Fecha de Creación',
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name='Última Actualización',
+    )
+
+    class Meta:
+        verbose_name = 'Verificación de Cédula Profesional'
+        verbose_name_plural = 'Verificaciones de Cédula Profesional'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['status', 'updated_at']),
+            models.Index(fields=['candidate', 'status']),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.document_id and self.candidate_id != self.document.candidate_id:
+            self.candidate = self.document.candidate
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.document.original_filename} - {self.get_status_display()}"
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÓDULO: TALENTO EXTERNO (People Data Labs)
+# Portado del sistema PostgreSQL y adaptado a MongoDB.
+# ══════════════════════════════════════════════════════════════════════════════
+
+class ExternalCandidate(models.Model):
+    """
+    Candidato encontrado desde fuentes externas (People Data Labs, etc.)
+    Almacena resultados de búsquedas de talento externo asociadas a un perfil.
+    """
+    SOURCE_PDL = 'pdl'
+    SOURCE_CHOICES = [
+        (SOURCE_PDL, 'People Data Labs'),
+    ]
+
+    STATUS_NEW = 'new'
+    STATUS_REVIEWING = 'reviewing'
+    STATUS_IMPORTED = 'imported'
+    STATUS_DISCARDED = 'discarded'
+    STATUS_CHOICES = [
+        (STATUS_NEW, 'Nuevo'),
+        (STATUS_REVIEWING, 'En revisión'),
+        (STATUS_IMPORTED, 'Importado al proceso'),
+        (STATUS_DISCARDED, 'Descartado'),
+    ]
+
+    # Relación con el perfil de búsqueda
+    profile = models.ForeignKey(
+        'profiles.Profile',
+        on_delete=models.CASCADE,
+        related_name='external_candidates',
+        verbose_name='Perfil de Búsqueda'
+    )
+
+    # Datos de la fuente
+    source = models.CharField(
+        max_length=20,
+        choices=SOURCE_CHOICES,
+        default=SOURCE_PDL,
+        verbose_name='Fuente'
+    )
+    external_id = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name='ID Externo'
+    )
+
+    # Datos personales (tal como los devuelve PDL)
+    full_name = models.CharField(max_length=200, verbose_name='Nombre Completo')
+    first_name = models.CharField(max_length=100, blank=True, verbose_name='Nombre(s)')
+    last_name = models.CharField(max_length=100, blank=True, verbose_name='Apellido(s)')
+
+    # Posición actual
+    job_title = models.CharField(max_length=200, blank=True, verbose_name='Título del Puesto')
+    company = models.CharField(max_length=200, blank=True, verbose_name='Empresa Actual')
+    industry = models.CharField(max_length=200, blank=True, verbose_name='Industria')
+
+    # Ubicación
+    city = models.CharField(max_length=100, blank=True, verbose_name='Ciudad')
+    state = models.CharField(max_length=100, blank=True, verbose_name='Estado')
+    country = models.CharField(max_length=100, blank=True, verbose_name='País')
+
+    # Experiencia y habilidades (JSONField)
+    skills = models.JSONField(default=list, blank=True, verbose_name='Habilidades')
+    work_history = models.JSONField(default=list, blank=True, verbose_name='Historial Laboral')
+    education = models.JSONField(default=list, blank=True, verbose_name='Educación')
+
+    # Contacto (PDL free tier devuelve estos vacíos)
+    linkedin_url = models.URLField(blank=True, verbose_name='LinkedIn')
+    email = models.EmailField(blank=True, verbose_name='Email')
+
+    # Puntuación de relevancia calculada al momento de la búsqueda
+    match_score = models.IntegerField(
+        default=0,
+        verbose_name='Puntuación de Coincidencia',
+        help_text='0-100'
+    )
+
+    # Estado de gestión
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_NEW,
+        verbose_name='Estado'
+    )
+
+    # Si fue importado, referencia al candidato interno
+    imported_candidate = models.OneToOneField(
+        Candidate,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='external_source',
+        verbose_name='Candidato Importado'
+    )
+
+    # Metadatos
+    found_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de Búsqueda')
+    notes = models.TextField(blank=True, verbose_name='Notas')
+
+    class Meta:
+        verbose_name = 'Candidato Externo'
+        verbose_name_plural = 'Candidatos Externos'
+        ordering = ['-match_score', '-found_at']
+        unique_together = [('profile', 'external_id', 'source')]
+
+    def __str__(self):
+        return f"{self.full_name} → {self.profile.position_title}"
+
+
+class ExternalCandidateSearch(models.Model):
+    """
+    Registro de cada búsqueda de talento externo realizada.
+    Permite rastrear cuántas búsquedas se han hecho (para controlar el límite de la API).
+    """
+    STATUS_PENDING = 'pending'
+    STATUS_RUNNING = 'running'
+    STATUS_COMPLETED = 'completed'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pendiente'),
+        (STATUS_RUNNING, 'En proceso'),
+        (STATUS_COMPLETED, 'Completada'),
+        (STATUS_FAILED, 'Fallida'),
+    ]
+
+    profile = models.ForeignKey(
+        'profiles.Profile',
+        on_delete=models.CASCADE,
+        related_name='external_searches',
+        verbose_name='Perfil'
+    )
+    requested_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        verbose_name='Solicitado por'
+    )
+    task_id = models.CharField(max_length=200, blank=True, verbose_name='ID de Tarea Celery')
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_PENDING,
+        verbose_name='Estado'
+    )
+    results_count = models.IntegerField(default=0, verbose_name='Resultados Obtenidos')
+    credits_used = models.IntegerField(default=0, verbose_name='Créditos Consumidos')
+    error_message = models.TextField(blank=True, verbose_name='Mensaje de Error')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Fecha')
+    completed_at = models.DateTimeField(null=True, blank=True, verbose_name='Fecha de Finalización')
+
+    class Meta:
+        verbose_name = 'Búsqueda Externa'
+        verbose_name_plural = 'Búsquedas Externas'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Búsqueda {self.profile.position_title} - {self.get_status_display()}"

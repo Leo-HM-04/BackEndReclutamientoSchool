@@ -1,0 +1,519 @@
+{
+  "schema": [
+    {
+      "name": "id_cliente",
+      "type": "int64"
+    },
+    {
+      "name": "nombre",
+      "type": "object"
+    },
+    {
+      "name": "estado",
+      "type": "object"
+    },
+    {
+      "name": "num_compras",
+      "type": "float64"
+    },
+    {
+      "name": "promedio_ticket",
+      "type": "float64"
+    },
+    {
+      "name": "quejas",
+      "type": "float64"
+    },
+    {
+      "name": "abandono",
+      "type": "int64"
+    }
+  ],
+  "total_registros": 30,
+  "medians": {
+    "num_compras": 9.0,
+    "promedio_ticket": 455.75,
+    "quejas": 5.0
+  },
+  "records": [
+    {
+      "id_cliente": 1,
+      "nombre": "Ana Torres",
+      "estado": "CDMX",
+      "num_compras": 12.0,
+      "promedio_ticket": 540.5,
+      "quejas": 2.0,
+      "abandono": 0,
+      "valor_cliente": 6486.0
+    },
+    {
+      "id_cliente": 2,
+      "nombre": "Luis Mendez",
+      "estado": "Jalisco",
+      "num_compras": 3.0,
+      "promedio_ticket": 210.0,
+      "quejas": 7.0,
+      "abandono": 1,
+      "valor_cliente": 630.0
+    },
+    {
+      "id_cliente": 3,
+      "nombre": "Maria Lopez",
+      "estado": "Nuevo Leon",
+      "num_compras": 25.0,
+      "promedio_ticket": 1200.75,
+      "quejas": 1.0,
+      "abandono": 0,
+      "valor_cliente": 30018.75
+    },
+    {
+      "id_cliente": 4,
+      "nombre": "Carlos Ruiz",
+      "estado": "Puebla",
+      "num_compras": 9.0,
+      "promedio_ticket": 330.25,
+      "quejas": 8.0,
+      "abandono": 1,
+      "valor_cliente": 2972.25
+    },
+    {
+      "id_cliente": 5,
+      "nombre": "Sofia Ramirez",
+      "estado": "CDMX",
+      "num_compras": 8.0,
+      "promedio_ticket": 455.75,
+      "quejas": 3.0,
+      "abandono": 0,
+      "valor_cliente": 3646.0
+    },
+    {
+      "id_cliente": 6,
+      "nombre": "Jorge Castro",
+      "estado": "Yucatan",
+      "num_compras": 5.0,
+      "promedio_ticket": 150.0,
+      "quejas": 5.0,
+      "abandono": 1,
+      "valor_cliente": 750.0
+    },
+    {
+      "id_cliente": 7,
+      "nombre": "Elena Vargas",
+      "estado": "Jalisco",
+      "num_compras": 18.0,
+      "promedio_ticket": 890.4,
+      "quejas": 0.0,
+      "abandono": 0,
+      "valor_cliente": 16027.2
+    },
+    {
+      "id_cliente": 8,
+      "nombre": "Diego Flores",
+      "estado": "Nuevo Leon",
+      "num_compras": 2.0,
+      "promedio_ticket": 95.5,
+      "quejas": 9.0,
+      "abandono": 1,
+      "valor_cliente": 191.0
+    },
+    {
+      "id_cliente": 9,
+      "nombre": "Paula Gomez",
+      "estado": "CDMX",
+      "num_compras": 15.0,
+      "promedio_ticket": 610.0,
+      "quejas": 4.0,
+      "abandono": 0,
+      "valor_cliente": 9150.0
+    },
+    {
+      "id_cliente": 10,
+      "nombre": "Ricardo Diaz",
+      "estado": "Puebla",
+      "num_compras": 1.0,
+      "promedio_ticket": 80.0,
+      "quejas": 6.0,
+      "abandono": 1,
+      "valor_cliente": 80.0
+    },
+    {
+      "id_cliente": 11,
+      "nombre": "Laura Jimenez",
+      "estado": "Yucatan",
+      "num_compras": 22.0,
+      "promedio_ticket": 1010.3,
+      "quejas": 2.0,
+      "abandono": 0,
+      "valor_cliente": 22226.6
+    },
+    {
+      "id_cliente": 12,
+      "nombre": "Miguel Santos",
+      "estado": "Jalisco",
+      "num_compras": 9.0,
+      "promedio_ticket": 275.0,
+      "quejas": 11.0,
+      "abandono": 1,
+      "valor_cliente": 2475.0
+    },
+    {
+      "id_cliente": 13,
+      "nombre": "Carmen Reyes",
+      "estado": "CDMX",
+      "num_compras": 9.0,
+      "promedio_ticket": 455.75,
+      "quejas": 1.0,
+      "abandono": 0,
+      "valor_cliente": 4101.75
+    },
+    {
+      "id_cliente": 14,
+      "nombre": "Andres Morales",
+      "estado": "Nuevo Leon",
+      "num_compras": 4.0,
+      "promedio_ticket": 180.2,
+      "quejas": 7.0,
+      "abandono": 1,
+      "valor_cliente": 720.8
+    },
+    {
+      "id_cliente": 15,
+      "nombre": "Lucia Herrera",
+      "estado": "Puebla",
+      "num_compras": 14.0,
+      "promedio_ticket": 720.0,
+      "quejas": 3.0,
+      "abandono": 0,
+      "valor_cliente": 10080.0
+    },
+    {
+      "id_cliente": 16,
+      "nombre": "Fernando Ortiz",
+      "estado": "Yucatan",
+      "num_compras": 6.0,
+      "promedio_ticket": 455.75,
+      "quejas": 8.0,
+      "abandono": 1,
+      "valor_cliente": 2734.5
+    },
+    {
+      "id_cliente": 17,
+      "nombre": "Patricia Nunez",
+      "estado": "CDMX",
+      "num_compras": 20.0,
+      "promedio_ticket": 980.0,
+      "quejas": 0.0,
+      "abandono": 0,
+      "valor_cliente": 19600.0
+    },
+    {
+      "id_cliente": 18,
+      "nombre": "Roberto Silva",
+      "estado": "Jalisco",
+      "num_compras": 2.0,
+      "promedio_ticket": 120.0,
+      "quejas": 10.0,
+      "abandono": 1,
+      "valor_cliente": 240.0
+    },
+    {
+      "id_cliente": 19,
+      "nombre": "Gabriela Cruz",
+      "estado": "Nuevo Leon",
+      "num_compras": 17.0,
+      "promedio_ticket": 845.6,
+      "quejas": 2.0,
+      "abandono": 0,
+      "valor_cliente": 14375.2
+    },
+    {
+      "id_cliente": 20,
+      "nombre": "Hector Aguilar",
+      "estado": "Puebla",
+      "num_compras": 3.0,
+      "promedio_ticket": 455.75,
+      "quejas": 9.0,
+      "abandono": 1,
+      "valor_cliente": 1367.25
+    },
+    {
+      "id_cliente": 21,
+      "nombre": "Daniela Pena",
+      "estado": "CDMX",
+      "num_compras": 11.0,
+      "promedio_ticket": 520.0,
+      "quejas": 5.0,
+      "abandono": 0,
+      "valor_cliente": 5720.0
+    },
+    {
+      "id_cliente": 22,
+      "nombre": "Oscar Romero",
+      "estado": "Yucatan",
+      "num_compras": 1.0,
+      "promedio_ticket": 60.0,
+      "quejas": 12.0,
+      "abandono": 1,
+      "valor_cliente": 60.0
+    },
+    {
+      "id_cliente": 23,
+      "nombre": "Valeria Soto",
+      "estado": "Jalisco",
+      "num_compras": 16.0,
+      "promedio_ticket": 770.25,
+      "quejas": 1.0,
+      "abandono": 0,
+      "valor_cliente": 12324.0
+    },
+    {
+      "id_cliente": 24,
+      "nombre": "Tomas Guerrero",
+      "estado": "Nuevo Leon",
+      "num_compras": 5.0,
+      "promedio_ticket": 205.0,
+      "quejas": 8.0,
+      "abandono": 1,
+      "valor_cliente": 1025.0
+    },
+    {
+      "id_cliente": 25,
+      "nombre": "Isabel Campos",
+      "estado": "Puebla",
+      "num_compras": 13.0,
+      "promedio_ticket": 640.5,
+      "quejas": 3.0,
+      "abandono": 0,
+      "valor_cliente": 8326.5
+    },
+    {
+      "id_cliente": 26,
+      "nombre": "Javier Luna",
+      "estado": "CDMX",
+      "num_compras": 2.0,
+      "promedio_ticket": 110.0,
+      "quejas": 7.0,
+      "abandono": 1,
+      "valor_cliente": 220.0
+    },
+    {
+      "id_cliente": 27,
+      "nombre": "Natalia Rios",
+      "estado": "Yucatan",
+      "num_compras": 19.0,
+      "promedio_ticket": 920.0,
+      "quejas": 2.0,
+      "abandono": 0,
+      "valor_cliente": 17480.0
+    },
+    {
+      "id_cliente": 28,
+      "nombre": "Pablo Navarro",
+      "estado": "Jalisco",
+      "num_compras": 9.0,
+      "promedio_ticket": 90.0,
+      "quejas": 9.0,
+      "abandono": 1,
+      "valor_cliente": 810.0
+    },
+    {
+      "id_cliente": 29,
+      "nombre": "Renata Vega",
+      "estado": "Nuevo Leon",
+      "num_compras": 21.0,
+      "promedio_ticket": 1100.0,
+      "quejas": 1.0,
+      "abandono": 0,
+      "valor_cliente": 23100.0
+    },
+    {
+      "id_cliente": 30,
+      "nombre": "Emilio Cabrera",
+      "estado": "Puebla",
+      "num_compras": 4.0,
+      "promedio_ticket": 170.0,
+      "quejas": 6.0,
+      "abandono": 1,
+      "valor_cliente": 680.0
+    }
+  ],
+  "en_riesgo": [
+    {
+      "id_cliente": 2,
+      "nombre": "Luis Mendez",
+      "estado": "Jalisco",
+      "num_compras": 3.0,
+      "promedio_ticket": 210.0,
+      "quejas": 7.0,
+      "abandono": 1,
+      "valor_cliente": 630.0
+    },
+    {
+      "id_cliente": 4,
+      "nombre": "Carlos Ruiz",
+      "estado": "Puebla",
+      "num_compras": 9.0,
+      "promedio_ticket": 330.25,
+      "quejas": 8.0,
+      "abandono": 1,
+      "valor_cliente": 2972.25
+    },
+    {
+      "id_cliente": 8,
+      "nombre": "Diego Flores",
+      "estado": "Nuevo Leon",
+      "num_compras": 2.0,
+      "promedio_ticket": 95.5,
+      "quejas": 9.0,
+      "abandono": 1,
+      "valor_cliente": 191.0
+    },
+    {
+      "id_cliente": 10,
+      "nombre": "Ricardo Diaz",
+      "estado": "Puebla",
+      "num_compras": 1.0,
+      "promedio_ticket": 80.0,
+      "quejas": 6.0,
+      "abandono": 1,
+      "valor_cliente": 80.0
+    },
+    {
+      "id_cliente": 12,
+      "nombre": "Miguel Santos",
+      "estado": "Jalisco",
+      "num_compras": 9.0,
+      "promedio_ticket": 275.0,
+      "quejas": 11.0,
+      "abandono": 1,
+      "valor_cliente": 2475.0
+    },
+    {
+      "id_cliente": 14,
+      "nombre": "Andres Morales",
+      "estado": "Nuevo Leon",
+      "num_compras": 4.0,
+      "promedio_ticket": 180.2,
+      "quejas": 7.0,
+      "abandono": 1,
+      "valor_cliente": 720.8
+    },
+    {
+      "id_cliente": 16,
+      "nombre": "Fernando Ortiz",
+      "estado": "Yucatan",
+      "num_compras": 6.0,
+      "promedio_ticket": 455.75,
+      "quejas": 8.0,
+      "abandono": 1,
+      "valor_cliente": 2734.5
+    },
+    {
+      "id_cliente": 18,
+      "nombre": "Roberto Silva",
+      "estado": "Jalisco",
+      "num_compras": 2.0,
+      "promedio_ticket": 120.0,
+      "quejas": 10.0,
+      "abandono": 1,
+      "valor_cliente": 240.0
+    },
+    {
+      "id_cliente": 20,
+      "nombre": "Hector Aguilar",
+      "estado": "Puebla",
+      "num_compras": 3.0,
+      "promedio_ticket": 455.75,
+      "quejas": 9.0,
+      "abandono": 1,
+      "valor_cliente": 1367.25
+    },
+    {
+      "id_cliente": 22,
+      "nombre": "Oscar Romero",
+      "estado": "Yucatan",
+      "num_compras": 1.0,
+      "promedio_ticket": 60.0,
+      "quejas": 12.0,
+      "abandono": 1,
+      "valor_cliente": 60.0
+    },
+    {
+      "id_cliente": 24,
+      "nombre": "Tomas Guerrero",
+      "estado": "Nuevo Leon",
+      "num_compras": 5.0,
+      "promedio_ticket": 205.0,
+      "quejas": 8.0,
+      "abandono": 1,
+      "valor_cliente": 1025.0
+    },
+    {
+      "id_cliente": 26,
+      "nombre": "Javier Luna",
+      "estado": "CDMX",
+      "num_compras": 2.0,
+      "promedio_ticket": 110.0,
+      "quejas": 7.0,
+      "abandono": 1,
+      "valor_cliente": 220.0
+    },
+    {
+      "id_cliente": 28,
+      "nombre": "Pablo Navarro",
+      "estado": "Jalisco",
+      "num_compras": 9.0,
+      "promedio_ticket": 90.0,
+      "quejas": 9.0,
+      "abandono": 1,
+      "valor_cliente": 810.0
+    },
+    {
+      "id_cliente": 30,
+      "nombre": "Emilio Cabrera",
+      "estado": "Puebla",
+      "num_compras": 4.0,
+      "promedio_ticket": 170.0,
+      "quejas": 6.0,
+      "abandono": 1,
+      "valor_cliente": 680.0
+    }
+  ],
+  "en_riesgo_count": 14,
+  "por_estado": [
+    {
+      "estado": "Jalisco",
+      "total_clientes": 6,
+      "promedio_ticket": 392.61,
+      "tasa_abandono": 0.6667
+    },
+    {
+      "estado": "Puebla",
+      "total_clientes": 6,
+      "promedio_ticket": 399.42,
+      "tasa_abandono": 0.6667
+    },
+    {
+      "estado": "Yucatan",
+      "total_clientes": 5,
+      "promedio_ticket": 519.21,
+      "tasa_abandono": 0.6
+    },
+    {
+      "estado": "Nuevo Leon",
+      "total_clientes": 6,
+      "promedio_ticket": 604.51,
+      "tasa_abandono": 0.5
+    },
+    {
+      "estado": "CDMX",
+      "total_clientes": 7,
+      "promedio_ticket": 524.57,
+      "tasa_abandono": 0.1429
+    }
+  ],
+  "engine": "pandas",
+  "generated_at": "2026-06-12T17:23:32.400598+00:00",
+  "input_file": "mercared_clientes.csv",
+  "output_file": "mercared_limpio.json"
+}

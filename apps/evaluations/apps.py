@@ -9,7 +9,7 @@ class EvaluationsConfig(AppConfig):
     """
     Configuración de la aplicación de evaluaciones
     """
-    default_auto_field = 'django.db.models.BigAutoField'
+    default_auto_field = 'django_mongodb_backend.fields.ObjectIdAutoField'
     name = 'apps.evaluations'
     verbose_name = 'Sistema de Evaluaciones'
     

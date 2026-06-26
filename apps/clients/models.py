@@ -1,6 +1,7 @@
 
 from django.db import models
 from django.contrib.auth import get_user_model
+from django.conf import settings
 import uuid
 from django.utils import timezone
 from datetime import timedelta
@@ -155,7 +156,10 @@ class SharedLink(models.Model):
         return 'pending'
 
     def generate_share_url(self, request=None):
-        if request:
+        frontend_url = getattr(settings, 'FRONTEND_URL', '') or ''
+        if frontend_url:
+            base_url = frontend_url.rstrip('/')
+        elif request:
             base_url = request.build_absolute_uri('/')[:-1]
         else:
             base_url = ''

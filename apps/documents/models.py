@@ -270,8 +270,6 @@ class GeneratedDocument(models.Model):
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['status']),
-            models.Index(fields=['profile']),
-            models.Index(fields=['candidate']),
             models.Index(fields=['generated_by', '-created_at']),
             models.Index(fields=['-created_at']),
         ]
@@ -553,7 +551,6 @@ class DocumentShareLink(models.Model):
         indexes = [
             models.Index(fields=['token']),
             models.Index(fields=['status']),
-            models.Index(fields=['candidate']),
             models.Index(fields=['-created_at']),
             models.Index(fields=['expires_at']),
         ]

@@ -36,14 +36,27 @@ urlpatterns = [
     path('api/public/documents/validate/', PublicDocumentValidationView.as_view(), name='public-document-validate'),
     path('api/public/documents/<str:token>/', PublicDocumentShareLinkView.as_view(), name='public-document-share'),
     
-    # Director endpoints (también accesibles para supervisores)
-    path('api/director/', include('apps.accounts.director_urls')),
-    
-    # Supervisor endpoints (apuntan a las mismas vistas del director con permisos de solo lectura)
-    path('api/supervisor/', include('apps.accounts.director_urls')),
+    # Director endpoints (también accesibles para supervisores).
+    # Las dos rutas comparten el mismo módulo de URLs (director_urls.py)
+    # pero registramos namespaces distintos para evitar urls.W005.
+    path(
+        'api/director/',
+        include(('apps.accounts.director_urls', 'director'), namespace='director'),
+    ),
+    path(
+        'api/supervisor/',
+        include(('apps.accounts.director_urls', 'director'), namespace='supervisor'),
+    ),
     
     # Backups endpoints
     path('api/backups/', include('apps.backups.urls')),
+
+    # Data Quality & KDD endpoints
+    path('api/data-quality/', include('apps.data_quality.urls')),
+
+    # Reuniones / Seguimiento (Teams) e Entrevistas Bot
+    path('api/meetings/', include('apps.meetings.urls')),
+    path('api/interviews/', include('apps.interviews.urls')),
 ]
 
 

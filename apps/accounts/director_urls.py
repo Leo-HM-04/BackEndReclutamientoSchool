@@ -3,6 +3,18 @@ URLs para endpoints del Director de Reclutamiento
 """
 from django.urls import path
 from . import director_views
+from apps.ai_services.ml_analytics import regression_analysis, decision_tree_analysis
+from apps.ai_services.ml_analytics_advanced import (
+    random_forest_analysis,
+    kmeans_clustering,
+    pca_analysis,
+    neural_network_analysis,
+)
+from apps.ai_services.ml_analytics_spark import (
+    spark_prediction_analysis,
+    spark_classification_analysis,
+    spark_segmentation_analysis,
+)
 
 app_name = 'director'
 
@@ -48,56 +60,56 @@ urlpatterns = [
     ),
     # Reporte de perfil individual
     path(
-        'reports/profile/<int:profile_id>/',
+        'reports/profile/<str:profile_id>/',
         director_views.profile_report,
         name='profile-report'
     ),
     
     # Enviar reporte de perfil por correo al cliente
     path(
-        'reports/profile/<int:profile_id>/send-email/',
+        'reports/profile/<str:profile_id>/send-email/',
         director_views.send_profile_report_email,
         name='profile-report-send-email'
     ),
     
     # Candidatos de un perfil
     path(
-        'reports/profile/<int:profile_id>/candidates/',
+        'reports/profile/<str:profile_id>/candidates/',
         director_views.profile_candidates_report,
         name='profile-candidates-report'
     ),
     
     # Timeline del perfil
     path(
-        'reports/profile/<int:profile_id>/timeline/',
+        'reports/profile/<str:profile_id>/timeline/',
         director_views.profile_timeline_report,
         name='profile-timeline-report'
     ),
     
     # Reporte completo de candidato
     path(
-        'reports/candidate/<int:candidate_id>/',
+        'reports/candidate/<str:candidate_id>/',
         director_views.candidate_full_report,
         name='candidate-full-report'
     ),
     
     # Enviar reporte de candidato por correo
     path(
-        'reports/candidate/<int:candidate_id>/send-email/',
+        'reports/candidate/<str:candidate_id>/send-email/',
         director_views.send_candidate_report_email,
         name='candidate-report-send-email'
     ),
     
     # Reporte completo de cliente
     path(
-        'reports/client/<int:client_id>/',
+        'reports/client/<str:client_id>/',
         director_views.client_full_report,
         name='client-full-report'
     ),
     
     # Enviar reporte de cliente por correo
     path(
-        'reports/client/<int:client_id>/send-email/',
+        'reports/client/<str:client_id>/send-email/',
         director_views.send_client_report_email,
         name='client-report-send-email'
     ),
@@ -168,6 +180,60 @@ urlpatterns = [
         'analytics/trends/',
         director_views.dashboard_analytics_trends,
         name='analytics-trends'
+    ),
+
+    # Machine Learning Analytics (integración de prácticas de clase)
+    path(
+        'analytics/ml/regression/',
+        regression_analysis,
+        name='ml-regression'
+    ),
+    path(
+        'analytics/ml/decision-tree/',
+        decision_tree_analysis,
+        name='ml-decision-tree'
+    ),
+
+    # Algoritmos avanzados de ML
+    path(
+        'analytics/ml/random-forest/',
+        random_forest_analysis,
+        name='ml-random-forest'
+    ),
+    path(
+        'analytics/ml/kmeans/',
+        kmeans_clustering,
+        name='ml-kmeans'
+    ),
+    path(
+        'analytics/ml/pca/',
+        pca_analysis,
+        name='ml-pca'
+    ),
+    path(
+        'analytics/ml/neural-network/',
+        neural_network_analysis,
+        name='ml-neural-network'
+    ),
+
+    # ════════════════════════════════════════════════════════════════
+    # ANÁLISIS UNIFICADO CON PYSPARK MLlib (3 algoritmos integrados)
+    # Adaptado de los códigos de la carpeta Codigos/ml_algorithms
+    # ════════════════════════════════════════════════════════════════
+    path(
+        'analytics/spark/prediction/',
+        spark_prediction_analysis,
+        name='spark-prediction'
+    ),
+    path(
+        'analytics/spark/classification/',
+        spark_classification_analysis,
+        name='spark-classification'
+    ),
+    path(
+        'analytics/spark/segmentation/',
+        spark_segmentation_analysis,
+        name='spark-segmentation'
     ),
 ]
 

@@ -7,6 +7,7 @@ from .models import (
     Candidate,
     CandidateProfile,
     CandidateDocument,
+    CandidateProfessionalLicenseVerification,
     CandidateStatusHistory,
     CandidateNote,
 )
@@ -17,7 +18,8 @@ class CandidateDocumentSerializer(serializers.ModelSerializer):
     """Serializer para documentos de candidatos"""
     uploaded_by_name = serializers.CharField(source='uploaded_by.get_full_name', read_only=True)
     file_url = serializers.SerializerMethodField()
-    
+    professional_license_verification = serializers.SerializerMethodField()
+
     class Meta:
         model = CandidateDocument
         fields = [
@@ -30,12 +32,13 @@ class CandidateDocumentSerializer(serializers.ModelSerializer):
             'description',
             'ai_extracted_text',
             'ai_parsed_data',
+            'professional_license_verification',
             'uploaded_by',
             'uploaded_by_name',
             'uploaded_at',
         ]
         read_only_fields = ['uploaded_by', 'uploaded_at', 'original_filename']
-    
+
     def get_file_url(self, obj):
         """Retorna la URL completa del archivo"""
         if obj.file:
@@ -44,6 +47,25 @@ class CandidateDocumentSerializer(serializers.ModelSerializer):
                 return request.build_absolute_uri(obj.file.url)
             return obj.file.url
         return None
+
+    def get_professional_license_verification(self, obj):
+        """Expone un resumen estable del estado de verificación de cédula."""
+        try:
+            verification = obj.professional_license_verification
+        except CandidateProfessionalLicenseVerification.DoesNotExist:
+            return None
+
+        return {
+            'status': verification.status,
+            'status_display': verification.get_status_display(),
+            'source_system': verification.source_system,
+            'attempt_count': verification.attempt_count,
+            'verified_at': verification.verified_at,
+            'last_attempt_at': verification.last_attempt_at,
+            'last_error': verification.last_error,
+            'evidence_summary': verification.evidence_summary,
+            'comparison_summary': verification.comparison_summary or {},
+        }
 
 
 class CandidateNoteSerializer(serializers.ModelSerializer):
@@ -286,17 +308,41 @@ class CandidateCreateUpdateSerializer(serializers.ModelSerializer):
         ]
     
     def validate_email(self, value):
-        """Valida que el email sea único"""
+        """
+        Normaliza y valida la unicidad del correo.
+
+        Tratamiento de datos aplicado antes de comparar/guardar:
+          • trim + minúsculas + normalización Unicode (misma función que usa
+            la importación masiva, para que ambos flujos detecten el mismo
+            duplicado de forma consistente).
+        La comparación es case-insensitive (``iexact``) para detectar
+        duplicados aunque el correo histórico tenga mayúsculas distintas.
+        """
+        # Reutiliza la normalización canónica del módulo de calidad de datos.
+        from apps.data_quality.services.cleaning import normalize_email
+
+        normalized = normalize_email(value)
+        if not normalized:
+            raise serializers.ValidationError("El correo electrónico es requerido.")
+
         # Si estamos actualizando, excluir el candidato actual
         instance = getattr(self, 'instance', None)
-        queryset = Candidate.objects.filter(email=value)
+        queryset = Candidate.objects.filter(email__iexact=normalized)
         if instance:
             queryset = queryset.exclude(pk=instance.pk)
-        
-        if queryset.exists():
-            raise serializers.ValidationError("Ya existe un candidato con este correo electrónico")
-        
-        return value
+
+        existing = queryset.first()
+        if existing:
+            raise serializers.ValidationError(
+                f"Duplicado: ya existe un candidato registrado con el correo "
+                f"«{normalized}» → {existing.full_name} "
+                f"(ID {existing.pk}, estado: {existing.get_status_display()}). "
+                f"No se permite registrar el mismo correo dos veces. "
+                f"Edita el candidato existente o usa un correo distinto."
+            )
+
+        # Devuelve el valor normalizado para que se persista limpio.
+        return normalized
     
     def validate_years_of_experience(self, value):
         """Valida años de experiencia"""
@@ -365,7 +411,7 @@ class CandidateStatusChangeSerializer(serializers.Serializer):
 
 class CandidateAssignSerializer(serializers.Serializer):
     """Serializer para asignar candidato a un perfil"""
-    profile_id = serializers.IntegerField(required=True)
+    profile_id = serializers.CharField(required=True)
     notes = serializers.CharField(required=False, allow_blank=True)
     
     def validate_profile_id(self, value):
@@ -380,11 +426,11 @@ class CandidateAssignSerializer(serializers.Serializer):
 class BulkCandidateAssignSerializer(serializers.Serializer):
     """Serializer para asignar múltiples candidatos a un perfil."""
     candidate_ids = serializers.ListField(
-        child=serializers.IntegerField(min_value=1),
+        child=serializers.CharField(),
         required=True,
         min_length=1,
     )
-    profile_id = serializers.IntegerField(required=True)
+    profile_id = serializers.CharField(required=True)
     notes = serializers.CharField(required=False, allow_blank=True, default='')
     skip_existing = serializers.BooleanField(required=False, default=True)
 
@@ -414,7 +460,7 @@ class CandidateStatsSerializer(serializers.Serializer):
 
 class CandidateMatchSerializer(serializers.Serializer):
     """Serializer para matching de candidato con perfil"""
-    profile_id = serializers.IntegerField(required=True)
+    profile_id = serializers.CharField(required=True)
     
     def validate_profile_id(self, value):
         """Valida que el perfil exista"""
@@ -459,7 +505,7 @@ class BulkCVUploadSerializer(serializers.Serializer):
         help_text='Lista de archivos CV (PDF o DOCX). Máximo 50 archivos.'
     )
     
-    profile_id = serializers.IntegerField(
+    profile_id = serializers.CharField(
         required=False,
         allow_null=True,
         help_text='ID del perfil al que asignar los candidatos (opcional)'

@@ -4,6 +4,12 @@ El supervisor tiene acceso de SOLO LECTURA a las mismas vistas del director
 """
 from django.urls import path
 from . import supervisor_views
+from apps.ai_services.ml_analytics import regression_analysis, decision_tree_analysis
+from apps.ai_services.ml_analytics_spark import (
+    spark_prediction_analysis,
+    spark_classification_analysis,
+    spark_segmentation_analysis,
+)
 
 app_name = 'supervisor'
 
@@ -49,35 +55,35 @@ urlpatterns = [
     ),
     # Reporte de perfil individual
     path(
-        'reports/profile/<int:profile_id>/',
+        'reports/profile/<str:profile_id>/',
         supervisor_views.profile_report,
         name='profile-report'
     ),
     
     # Candidatos de un perfil
     path(
-        'reports/profile/<int:profile_id>/candidates/',
+        'reports/profile/<str:profile_id>/candidates/',
         supervisor_views.profile_candidates_report,
         name='profile-candidates-report'
     ),
     
     # Timeline del perfil
     path(
-        'reports/profile/<int:profile_id>/timeline/',
+        'reports/profile/<str:profile_id>/timeline/',
         supervisor_views.profile_timeline_report,
         name='profile-timeline-report'
     ),
     
     # Reporte completo de candidato
     path(
-        'reports/candidate/<int:candidate_id>/',
+        'reports/candidate/<str:candidate_id>/',
         supervisor_views.candidate_full_report,
         name='candidate-full-report'
     ),
     
     # Reporte completo de cliente
     path(
-        'reports/client/<int:client_id>/',
+        'reports/client/<str:client_id>/',
         supervisor_views.client_full_report,
         name='client-full-report'
     ),
@@ -127,6 +133,38 @@ urlpatterns = [
         'analytics/trends/',
         supervisor_views.dashboard_analytics_trends,
         name='analytics-trends'
+    ),
+
+    # Machine Learning Analytics (integración de prácticas de clase)
+    path(
+        'analytics/ml/regression/',
+        regression_analysis,
+        name='ml-regression'
+    ),
+    path(
+        'analytics/ml/decision-tree/',
+        decision_tree_analysis,
+        name='ml-decision-tree'
+    ),
+
+    # ════════════════════════════════════════════════════════════════
+    # ANÁLISIS UNIFICADO CON PYSPARK MLlib (3 algoritmos integrados)
+    # Adaptado de los códigos de la carpeta Codigos/ml_algorithms
+    # ════════════════════════════════════════════════════════════════
+    path(
+        'analytics/spark/prediction/',
+        spark_prediction_analysis,
+        name='spark-prediction'
+    ),
+    path(
+        'analytics/spark/classification/',
+        spark_classification_analysis,
+        name='spark-classification'
+    ),
+    path(
+        'analytics/spark/segmentation/',
+        spark_segmentation_analysis,
+        name='spark-segmentation'
     ),
 ]
 

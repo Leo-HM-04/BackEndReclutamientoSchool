@@ -6,15 +6,15 @@ import os
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.http import FileResponse
 from django.utils import timezone
 from django.db.models import Count, Sum, Q
 
 from apps.accounts.permissions import IsAdmin
 from .models import BackupLog
-from .services import verify_backup, get_disk_usage, BACKUP_DIR
-from .tasks import run_backup_task, run_restore_task
+import zipfile
+from .services import create_backup, restore_backup, verify_backup, get_disk_usage, BACKUP_DIR, BACKUPS_COLLECTION, _get_db_config, _get_mongo_client, _compute_sha256
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -108,14 +108,25 @@ def backup_list(request):
 @permission_classes([IsAuthenticated, IsAdmin])
 def backup_create(request):
     """
-    POST /api/backups/
-    Crea un nuevo respaldo. Se ejecuta de forma asincrona con Celery.
+    POST /api/backups/create/
+    Crea un nuevo respaldo. Se ejecuta de forma sincrona.
     """
     backup_type = request.data.get('backup_type', 'full')
     notes = request.data.get('notes', '')
     notify = request.data.get('notify_email', False)
 
-    # Rate limiting: maximo 1 backup cada 2 minutos
+    # Auto-cancelar tareas atascadas (> 10 minutos sin terminar)
+    BackupLog.objects.filter(
+        operation=BackupLog.BackupOperation.BACKUP,
+        status__in=[BackupLog.BackupStatus.STARTED, BackupLog.BackupStatus.IN_PROGRESS],
+        started_at__lt=timezone.now() - timezone.timedelta(minutes=10),
+    ).update(
+        status=BackupLog.BackupStatus.FAILED,
+        error_message='Cancelado automáticamente por timeout.',
+        finished_at=timezone.now(),
+    )
+
+    # Rate limiting: máximo 1 backup cada 2 minutos
     recent = BackupLog.objects.filter(
         operation=BackupLog.BackupOperation.BACKUP,
         status__in=[BackupLog.BackupStatus.STARTED, BackupLog.BackupStatus.IN_PROGRESS],
@@ -136,13 +147,17 @@ def backup_create(request):
         notes=notes,
     )
 
-    # Lanzar tarea asincrona
-    run_backup_task.delay(backup.id)
+    # Ejecutar de forma sincrona (no requiere Celery)
+    backup = create_backup(backup)
 
     return Response({
         'id': backup.id,
         'status': backup.status,
-        'message': 'Respaldo iniciado. Se ejecuta en segundo plano.',
+        'file_name': backup.file_name,
+        'size_display': backup.size_display,
+        'records_count': backup.records_count,
+        'tables_count': backup.tables_count,
+        'message': 'Respaldo completado.' if backup.status == BackupLog.BackupStatus.SUCCESS else backup.error_message,
     }, status=status.HTTP_201_CREATED)
 
 
@@ -211,8 +226,8 @@ def backup_download(request, pk):
     return FileResponse(
         open(bk.file_path, 'rb'),
         as_attachment=True,
-        filename=bk.file_name or f'backup_{bk.id}.sql',
-        content_type='application/sql',
+        filename=bk.file_name or f'backup_{bk.id}.zip',
+        content_type='application/zip',
     )
 
 
@@ -252,9 +267,13 @@ def backup_delete(request, pk):
     except BackupLog.DoesNotExist:
         return Response({'error': 'Respaldo no encontrado'}, status=status.HTTP_404_NOT_FOUND)
 
-    # Eliminar archivo
+    # Eliminar archivo o directorio
     if bk.file_path and os.path.exists(bk.file_path):
-        os.remove(bk.file_path)
+        if os.path.isdir(bk.file_path):
+            import shutil
+            shutil.rmtree(bk.file_path)
+        else:
+            os.remove(bk.file_path)
 
     bk.delete()
     return Response({'message': 'Respaldo eliminado correctamente'}, status=status.HTTP_200_OK)
@@ -298,13 +317,13 @@ def backup_restore(request):
         notes=f'Restauracion desde respaldo #{source.id} ({source.file_name})',
     )
 
-    # Lanzar tarea asincrona
-    run_restore_task.delay(source.id, restore_log.id)
+    # Ejecutar de forma sincrona (no requiere Celery)
+    restore_log = restore_backup(source, restore_log)
 
     return Response({
         'id': restore_log.id,
         'status': restore_log.status,
-        'message': 'Restauracion iniciada en segundo plano.',
+        'message': 'Restauracion completada.' if restore_log.status == BackupLog.BackupStatus.SUCCESS else restore_log.error_message,
     }, status=status.HTTP_202_ACCEPTED)
 
 
@@ -436,3 +455,136 @@ def _format_size(size_bytes):
     elif size_bytes < 1024 * 1024 * 1024:
         return f"{size_bytes / (1024 * 1024):.2f} MB"
     return f"{size_bytes / (1024 * 1024 * 1024):.2f} GB"
+
+
+# ═══════════════════════════════════════════════════════════════
+# RESTAURACIÓN DE EMERGENCIA (sin BackupLog)
+# ═══════════════════════════════════════════════════════════════
+
+def _check_emergency_access(request):
+    """Devuelve True si el usuario tiene acceso de emergencia (JWT admin o contraseña correcta)."""
+    # Si ya está autenticado como admin, permitir
+    if request.user and request.user.is_authenticated and getattr(request.user, 'role', '') == 'admin':
+        return True
+    # Si no, exigir contraseña de emergencia
+    from django.conf import settings as django_settings
+    password = request.data.get('password', '')
+    expected = getattr(django_settings, 'EMERGENCY_RESTORE_PASSWORD', 'Restore2026!')
+    return password == expected
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def backup_available_files(request):
+    """
+    POST /api/backups/emergency/files/
+    Lista archivos ZIP de respaldo disponibles en disco.
+    Requiere contraseña de emergencia o autenticación admin.
+    """
+    if not _check_emergency_access(request):
+        return Response({'error': 'Contraseña de emergencia incorrecta.'}, status=status.HTTP_403_FORBIDDEN)
+
+    files = []
+    for fname in sorted(os.listdir(BACKUP_DIR)):
+        fpath = os.path.join(BACKUP_DIR, fname)
+        if os.path.isfile(fpath) and fname.endswith('.zip'):
+            files.append({
+                'file_name': fname,
+                'size_bytes': os.path.getsize(fpath),
+                'size_display': _format_size(os.path.getsize(fpath)),
+                'modified': os.path.getmtime(fpath),
+                'is_valid_zip': zipfile.is_zipfile(fpath),
+            })
+    return Response({'files': files})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def backup_emergency_restore(request):
+    """
+    POST /api/backups/emergency/restore/
+    Restaura desde un archivo ZIP en disco sin requerir un registro BackupLog.
+    Requiere confirmacion explicita y el nombre del archivo.
+    Body: {"file_name": "backup_full_20260319_164105.zip", "confirmation": "CONFIRMAR"}
+    """
+    if not _check_emergency_access(request):
+        return Response({'error': 'Contraseña de emergencia incorrecta.'}, status=status.HTTP_403_FORBIDDEN)
+
+    file_name = request.data.get('file_name', '')
+    confirmation = request.data.get('confirmation', '')
+
+    if confirmation != 'CONFIRMAR':
+        return Response(
+            {'error': 'Debes escribir "CONFIRMAR" para proceder.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not file_name or '..' in file_name or os.sep in file_name:
+        return Response(
+            {'error': 'Nombre de archivo no válido.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    file_path = os.path.join(BACKUP_DIR, file_name)
+    if not os.path.exists(file_path) or not zipfile.is_zipfile(file_path):
+        return Response(
+            {'error': f'Archivo no encontrado o no es un ZIP válido: {file_name}'},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    try:
+        db_conf = _get_db_config()
+        client = _get_mongo_client()
+        db = client[db_conf['name']]
+        total_records = 0
+        tables_restored = 0
+
+        with zipfile.ZipFile(file_path, 'r') as zf:
+            from bson import json_util
+            for entry in zf.namelist():
+                coll_name = os.path.splitext(os.path.basename(entry))[0]
+                if coll_name == BACKUPS_COLLECTION or not entry.endswith('.json'):
+                    continue
+                json_data = zf.read(entry).decode('utf-8')
+                docs = json_util.loads(json_data)
+                if docs:
+                    db[coll_name].drop()
+                    db[coll_name].insert_many(docs)
+                    total_records += len(docs)
+                    tables_restored += 1
+
+        client.close()
+
+        # Reconstruir historial BackupLog desde disco (para registrar todos los ZIPs existentes)
+        from django.core.management import call_command
+        call_command('rebuild_backup_logs', verbosity=0)
+
+        # Crear registro de restauración
+        restore_log = BackupLog.objects.create(
+            backup_type=BackupLog.BackupType.FULL,
+            operation=BackupLog.BackupOperation.RESTORE,
+            executed_by=request.user if request.user and request.user.is_authenticated else None,
+            file_name=file_name,
+            file_path=file_path,
+            size_bytes=os.path.getsize(file_path),
+            hash_sha256=_compute_sha256(file_path),
+            status=BackupLog.BackupStatus.SUCCESS,
+            finished_at=timezone.now(),
+            records_count=total_records,
+            tables_count=tables_restored,
+            notes=f'Restauración de emergencia desde {file_name}',
+        )
+
+        return Response({
+            'id': restore_log.id,
+            'status': 'success',
+            'message': f'Restauración completada: {total_records} registros en {tables_restored} colecciones.',
+            'records_count': total_records,
+            'tables_count': tables_restored,
+        })
+
+    except Exception as exc:
+        return Response(
+            {'error': f'Error en la restauración: {str(exc)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )

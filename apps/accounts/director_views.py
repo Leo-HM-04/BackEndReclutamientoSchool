@@ -1389,7 +1389,9 @@ def profile_report(request, profile_id):
             'assigned_to', 
             'created_by'
         ).get(id=profile_id)
-    except Profile.DoesNotExist:
+    except (Profile.DoesNotExist, Exception) as e:
+        if not isinstance(e, Profile.DoesNotExist):
+            logger.warning("profile_report: ID inválido '%s': %s", profile_id, e)
         return Response(
             {'error': 'Perfil no encontrado'},
             status=status.HTTP_404_NOT_FOUND
@@ -1551,13 +1553,13 @@ def profile_candidates_report(request, profile_id):
     """
     try:
         profile = Profile.objects.get(id=profile_id)
-    except Profile.DoesNotExist:
+    except (Profile.DoesNotExist, Exception) as e:
+        if not isinstance(e, Profile.DoesNotExist):
+            logger.warning("profile_candidates_report: ID inv\u00e1lido '%s': %s", profile_id, e)
         return Response(
             {'error': 'Perfil no encontrado'},
             status=status.HTTP_404_NOT_FOUND
         )
-    
-    # Filtro por estado (opcional)
     status_filter = request.query_params.get('status')
     
     applications = CandidateProfile.objects.filter(
@@ -1663,7 +1665,9 @@ def profile_timeline_report(request, profile_id):
     """
     try:
         profile = Profile.objects.select_related('client', 'assigned_to').get(id=profile_id)
-    except Profile.DoesNotExist:
+    except (Profile.DoesNotExist, Exception) as e:
+        if not isinstance(e, Profile.DoesNotExist):
+            logger.warning("profile_timeline_report: ID inv\u00e1lido '%s': %s", profile_id, e)
         return Response(
             {'error': 'Perfil no encontrado'},
             status=status.HTTP_404_NOT_FOUND

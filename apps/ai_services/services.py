@@ -11,7 +11,7 @@ import logging
 import toml
 from typing import Dict, List, Any, Optional, Tuple
 from django.conf import settings
-from anthropic import Anthropic, APIError
+from anthropic import Anthropic
 import PyPDF2
 import docx
 import io
@@ -109,18 +109,17 @@ class ClaudeService:
     def __init__(self):
         # Verificar que tengamos la API key
         api_key = settings.ANTHROPIC_API_KEY
-        if not api_key or api_key == '':
+        if not api_key:
             raise ValueError("ANTHROPIC_API_KEY no está configurada en settings")
-        
-        # Inicializar sin parámetros problemáticos
-        import os
-        os.environ['ANTHROPIC_API_KEY'] = api_key
-        
-        # Crear cliente básico sin opciones extra
-        from anthropic import Anthropic
-        self.client = Anthropic()
-        
-        self.model = "claude-sonnet-4-5-20250929"
+
+        # Inyectar la credencial explícitamente al cliente (evita depender
+        # de mutar os.environ como efecto colateral). Se acota el timeout
+        # para que una llamada lenta o colgada no bloquee indefinidamente al
+        # worker/petición: al expirar, el llamador degrada al fallback por
+        # reglas (ver SummarizationViewSet / tasks.py).
+        self.client = Anthropic(api_key=api_key, timeout=60.0)
+
+        self.model = "claude-sonnet-4-6"
         self.max_tokens = 4096
     
     def _make_api_call(self, prompt: str, system_prompt: str = None) -> Dict[str, Any]:
@@ -160,10 +159,10 @@ class ClaudeService:
         except Exception as e:
             execution_time = time.time() - start_time
             error_msg = str(e)
-            
+
             # Log más detallado del error
-            print(f"❌ Error en llamada a Claude API: {error_msg}")
-            
+            logger.error("Error en llamada a Claude API: %s", error_msg)
+
             return {
                 "response": "",
                 "tokens_input": 0,
@@ -740,6 +739,10 @@ class ProfileGenerationService(ClaudeService):
         
         system_prompt = """Eres un experto consultor de reclutamiento. Tu tarea es analizar transcripciones de reuniones con clientes y generar perfiles de reclutamiento profesionales y detallados. SIEMPRE responde en formato TOML."""
         
+        additional_notes_section = ""
+        if additional_notes:
+            additional_notes_section = f"NOTAS ADICIONALES:\n{additional_notes}\n"
+
         prompt = f"""Analiza la siguiente transcripción de una reunión de reclutamiento y genera un perfil completo de posición en formato TOML:
 
 CLIENTE: {client_name if client_name else "No especificado"}
@@ -747,7 +750,7 @@ CLIENTE: {client_name if client_name else "No especificado"}
 TRANSCRIPCIÓN:
 {transcription}
 
-{f"NOTAS ADICIONALES:\n{additional_notes}\n" if additional_notes else ""}
+{additional_notes_section}
 
 Genera el perfil en el siguiente formato TOML:
 

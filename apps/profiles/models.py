@@ -289,7 +289,6 @@ class Profile(models.Model):
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['status']),
-            models.Index(fields=['client']),
             models.Index(fields=['position_title']),
             models.Index(fields=['-created_at']),
         ]

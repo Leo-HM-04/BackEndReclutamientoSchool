@@ -3,6 +3,7 @@ Serializers para la app de Accounts
 """
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.settings import api_settings
 from django.contrib.auth.password_validation import validate_password
 from .models import User, UserActivity
 
@@ -10,6 +11,7 @@ from .models import User, UserActivity
 class UserSerializer(serializers.ModelSerializer):
     """Serializer para el modelo User"""
     
+    id = serializers.CharField(read_only=True)
     full_name = serializers.CharField(source='get_full_name', read_only=True)
     role_display = serializers.CharField(source='get_role_display', read_only=True)
     
@@ -127,8 +129,11 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     def get_token(cls, user):
         token = super().get_token(user)
         
+        # Convertir user_id de ObjectId a string para JSON serialization
+        token[api_settings.USER_ID_CLAIM] = str(user.id)
+        
         # Añadir información personalizada al token
-        token['user_id'] = user.id
+        token['user_id'] = str(user.id)
         token['email'] = user.email
         token['role'] = user.role
         token['full_name'] = user.get_full_name()
@@ -141,7 +146,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         
         # Añadir información del usuario a la respuesta
         data['user'] = {
-            'id': self.user.id,
+            'id': str(self.user.id),
             'email': self.user.email,
             'first_name': self.user.first_name,
             'last_name': self.user.last_name,

@@ -422,6 +422,10 @@ DOCUMENT_VALIDATION_RULES: Dict[str, Dict[str, Any]] = {
         "important_signals": ["CÉDULA PROFESIONAL", "SEP", "NÚMERO DE CÉDULA"],
         "exclusion_signals": {},
         "additional_checks": ["cedula_num", "nombre"],
+        # Si se detecta el número de cédula profesional, el documento se
+        # considera correcto aunque el OCR no haya captado los textos del
+        # encabezado (cédulas electrónicas suelen mostrar solo el número).
+        "approve_if_detected": ["cedula_num"],
         "tips": [
             "Puede ser física o electrónica",
             "Debe mostrar claramente el número de cédula",

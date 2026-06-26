@@ -188,9 +188,9 @@ class NotificationCreateSerializer(serializers.Serializer):
     Serializer para crear notificaciones desde una plantilla
     """
     template_name = serializers.CharField()
-    recipient_id = serializers.IntegerField(required=False)
+    recipient_id = serializers.CharField(required=False)
     recipient_ids = serializers.ListField(
-        child=serializers.IntegerField(),
+        child=serializers.CharField(),
         required=False
     )
     context = serializers.DictField(default=dict)
@@ -246,7 +246,7 @@ class EmailLogSerializer(serializers.ModelSerializer):
         source='get_status_display',
         read_only=True
     )
-    notification_id = serializers.IntegerField(
+    notification_id = serializers.CharField(
         source='notification.id',
         read_only=True
     )
@@ -299,7 +299,7 @@ class BulkNotificationSerializer(serializers.Serializer):
     """
     template_name = serializers.CharField()
     recipient_ids = serializers.ListField(
-        child=serializers.IntegerField(),
+        child=serializers.CharField(),
         allow_empty=False
     )
     context = serializers.DictField(default=dict)
@@ -311,7 +311,7 @@ class MarkAsReadSerializer(serializers.Serializer):
     Serializer para marcar notificaciones como leídas
     """
     notification_ids = serializers.ListField(
-        child=serializers.IntegerField(),
+        child=serializers.CharField(),
         allow_empty=False
     )
 

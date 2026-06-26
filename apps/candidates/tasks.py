@@ -486,3 +486,258 @@ def _process_single_cv_sync(
             'error': str(e),
             'candidate_id': None
         }
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# TAREAS: VERIFICACIÓN DE CÉDULA PROFESIONAL (OCR específico + consulta SEP/RNP)
+# ══════════════════════════════════════════════════════════════════════════════
+
+@shared_task(bind=True, max_retries=2, name='candidates.extract_professional_license_data')
+def extract_professional_license_data_task(self, verification_id):
+    """
+    Ejecuta extracción OCR específica para cédulas profesionales.
+
+    Esta fase aún no consulta SEP; solo prepara datos estructurados y una
+    comparación interna mínima para dejar lista la siguiente etapa.
+    """
+    from .professional_license_service import extract_professional_license_data
+    from .models import CandidateProfessionalLicenseVerification
+    from .professional_license_sep_service import verify_professional_license_with_sep
+
+    try:
+        result = extract_professional_license_data(verification_id)
+
+        if result.get('status') == CandidateProfessionalLicenseVerification.STATUS_EXTRACTED:
+            try:
+                task = verify_professional_license_with_sep_task.delay(verification_id)
+                verification = CandidateProfessionalLicenseVerification.objects.get(pk=verification_id)
+                comparison_summary = dict(verification.comparison_summary or {})
+                comparison_summary['sep_verification_task_id'] = task.id
+                comparison_summary['sep_verification_task_name'] = verify_professional_license_with_sep_task.name
+                comparison_summary['official_lookup'] = {
+                    'status': 'queued',
+                    'search_method': 'license_number',
+                    'license_number': comparison_summary.get('official_lookup', {}).get('license_number', ''),
+                }
+                verification.status = CandidateProfessionalLicenseVerification.STATUS_QUEUED
+                verification.comparison_summary = comparison_summary
+                verification.evidence_summary = (
+                    f"{verification.evidence_summary} Consulta oficial SEP en cola.".strip()
+                    if 'Consulta oficial SEP en cola.' not in verification.evidence_summary
+                    else verification.evidence_summary
+                )
+                verification.save(update_fields=['status', 'comparison_summary', 'evidence_summary', 'updated_at'])
+                result['status'] = verification.status
+                result['sep_verification_task_id'] = task.id
+            except Exception:
+                logger.exception(
+                    'No se pudo encolar consulta SEP para verification_id=%s; se ejecutará de forma síncrona.',
+                    verification_id,
+                )
+                return verify_professional_license_with_sep(verification_id)
+
+        return result
+    except CandidateProfessionalLicenseVerification.DoesNotExist:
+        logger.warning('Verification %s ya no existe; se omite extracción.', verification_id)
+        return {'verification_id': verification_id, 'status': 'missing'}
+    except Exception as exc:
+        logger.exception('Error extrayendo datos de cédula: verification_id=%s', verification_id)
+
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=20 * (self.request.retries + 1))
+
+        CandidateProfessionalLicenseVerification.objects.filter(pk=verification_id).update(
+            status=CandidateProfessionalLicenseVerification.STATUS_ERROR,
+            last_error=str(exc),
+            evidence_summary=(
+                'Falló la extracción OCR específica de la cédula profesional. '
+                'Se requiere revisión manual antes de continuar a la consulta SEP.'
+            ),
+        )
+        return {'verification_id': verification_id, 'status': 'error', 'error': str(exc)}
+
+
+@shared_task(bind=True, max_retries=2, name='candidates.verify_professional_license_with_sep')
+def verify_professional_license_with_sep_task(self, verification_id):
+    """
+    Consulta el registro oficial SEP/RNP y normaliza el resultado dentro de la
+    entidad de verificación de cédula profesional.
+    """
+    from .models import CandidateProfessionalLicenseVerification
+    from .professional_license_sep_service import verify_professional_license_with_sep
+
+    try:
+        return verify_professional_license_with_sep(verification_id)
+    except CandidateProfessionalLicenseVerification.DoesNotExist:
+        logger.warning('Verification %s ya no existe; se omite consulta SEP.', verification_id)
+        return {'verification_id': verification_id, 'status': 'missing'}
+    except Exception as exc:
+        logger.exception('Error consultando SEP/RNP para verification_id=%s', verification_id)
+
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=30 * (self.request.retries + 1))
+
+        CandidateProfessionalLicenseVerification.objects.filter(pk=verification_id).update(
+            status=CandidateProfessionalLicenseVerification.STATUS_ERROR,
+            last_error=str(exc),
+            evidence_summary=(
+                'Falló la consulta oficial SEP/RNP para la cédula profesional. '
+                'Se requiere revisión manual antes de continuar.'
+            ),
+        )
+        return {'verification_id': verification_id, 'status': 'error', 'error': str(exc)}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# TAREA: BÚSQUEDA DE TALENTO EXTERNO (People Data Labs)
+# ══════════════════════════════════════════════════════════════════════════════
+
+@shared_task(bind=True, max_retries=2, name='candidates.search_pdl_candidates')
+def search_pdl_candidates(self, search_id):
+    """
+    Busca candidatos en People Data Labs usando los datos del perfil de búsqueda.
+    Almacena resultados en ExternalCandidate.
+    """
+    from django.conf import settings
+    from .models import ExternalCandidate, ExternalCandidateSearch
+
+    search = ExternalCandidateSearch.objects.select_related('profile').get(pk=search_id)
+    profile = search.profile
+
+    search.status = ExternalCandidateSearch.STATUS_RUNNING
+    search.task_id = self.request.id or ''
+    search.save(update_fields=['status', 'task_id'])
+
+    try:
+        api_key = getattr(settings, 'PDL_API_KEY', '')
+        if not api_key:
+            raise ValueError("PDL_API_KEY no está configurada en settings/env")
+
+        from peopledatalabs import PDLPY
+        client = PDLPY(api_key=api_key)
+
+        # ---- Construir query SQL de PDL ----
+        # NOTA: PDL usa datos en inglés. Solo filtramos por país para maximizar resultados.
+        # El score de matching por skills se calcula en Python después de obtener los datos.
+        tech_skills = profile.technical_skills or []
+
+        # Solo título y país — lo más amplio posible para obtener resultados
+        conditions = ["location_country = 'mexico'"]
+
+        if profile.position_title:
+            title_clean = profile.position_title.replace("'", "''")
+            conditions.append(f"job_title LIKE '%{title_clean}%'")
+
+        where_clause = " AND ".join(conditions)
+
+        params = {
+            "sql": f"SELECT * FROM person WHERE {where_clause}",
+            "size": 10,
+            "pretty": False,
+        }
+
+        logger.info(f"[PDL] Search #{search_id} – query: {params['sql']}")
+
+        response = client.person.search(**params).json()
+
+        status_code = response.get("status")
+        if status_code == 404:
+            # PDL 404 = ningún registro coincide — es un resultado válido (lista vacía)
+            logger.info(f"[PDL] Search #{search_id} – sin resultados (404 not_found)")
+            people = []
+        elif status_code != 200:
+            raise RuntimeError(
+                f"PDL respondió con status {status_code}: {response.get('error', response.get('message', ''))}"
+            )
+        else:
+            people = response.get("data", [])
+        credits_used = len(people)
+        created_count = 0
+
+        for person in people:
+            pdl_id = person.get("id", "")
+            # Evitar duplicados para este perfil
+            if ExternalCandidate.objects.filter(profile=profile, external_id=pdl_id, source=ExternalCandidate.SOURCE_PDL).exists():
+                continue
+
+            # Extraer experiencia laboral
+            work_exp = person.get("experience", [])
+            work_history = [
+                {
+                    "title": exp.get("title", {}).get("name", ""),
+                    "company": exp.get("company", {}).get("name", ""),
+                    "start": exp.get("start_date", ""),
+                    "end": exp.get("end_date", ""),
+                }
+                for exp in work_exp[:5]
+            ]
+
+            # Extraer educación
+            edu_list = person.get("education", [])
+            education = [
+                {
+                    "school": edu.get("school", {}).get("name", ""),
+                    "degree": edu.get("degrees", [""])[0] if edu.get("degrees") else "",
+                    "field": edu.get("majors", [""])[0] if edu.get("majors") else "",
+                    "end": edu.get("end_date", ""),
+                }
+                for edu in edu_list[:3]
+            ]
+
+            # Puntuación simple: más skills que coincidan = mayor score
+            profile_skills_lower = {s.lower() for s in (tech_skills or [])}
+            person_skills_lower = {s.lower() for s in (person.get("skills") or [])}
+            if profile_skills_lower:
+                match_score = int(
+                    len(profile_skills_lower & person_skills_lower) / len(profile_skills_lower) * 80
+                ) + 20
+            else:
+                match_score = 50
+
+            city = person.get("location_locality", "")
+            state = person.get("location_region", "")
+            country = person.get("location_country", "")
+
+            # PDL free tier: linkedin_url puede estar disponible
+            linkedin_url = person.get("linkedin_url", "") or ""
+            if linkedin_url and not linkedin_url.startswith("http"):
+                linkedin_url = f"https://{linkedin_url}"
+
+            ExternalCandidate.objects.create(
+                profile=profile,
+                source=ExternalCandidate.SOURCE_PDL,
+                external_id=pdl_id,
+                full_name=person.get("full_name", "Sin nombre"),
+                first_name=person.get("first_name", ""),
+                last_name=person.get("last_name", ""),
+                job_title=person.get("job_title", ""),
+                company=person.get("job_company_name", ""),
+                industry=person.get("industry", ""),
+                city=city,
+                state=state,
+                country=country,
+                skills=list(person.get("skills") or []),
+                work_history=work_history,
+                education=education,
+                linkedin_url=linkedin_url,
+                email=person.get("work_email", "") or "",
+                match_score=match_score,
+            )
+            created_count += 1
+
+        search.status = ExternalCandidateSearch.STATUS_COMPLETED
+        search.results_count = created_count
+        search.credits_used = credits_used
+        search.completed_at = timezone.now()
+        search.save(update_fields=['status', 'results_count', 'credits_used', 'completed_at'])
+
+        logger.info(f"[PDL] Search #{search_id} completada – {created_count} nuevos candidatos")
+        return {"search_id": search_id, "results": created_count}
+
+    except Exception as exc:
+        logger.exception(f"[PDL] Error en Search #{search_id}: {exc}")
+        search.status = ExternalCandidateSearch.STATUS_FAILED
+        search.error_message = str(exc)
+        search.completed_at = timezone.now()
+        search.save(update_fields=['status', 'error_message', 'completed_at'])
+        raise self.retry(exc=exc, countdown=30)

@@ -15,6 +15,9 @@ from .models import (
     CandidateStatusHistory,
     CandidateNote,
     BulkCVUpload,
+    CandidateProfessionalLicenseVerification,
+    ExternalCandidate,
+    ExternalCandidateSearch,
 )
 
 
@@ -260,7 +263,7 @@ class CandidateAdmin(admin.ModelAdmin):
                     result = process_single_cv_for_bulk_upload(
                         temp_path,
                         cv_file.name,
-                        int(profile_id) if profile_id else None,
+                        profile_id if profile_id else None,
                         request.user.id
                     )
                     
@@ -653,6 +656,35 @@ class BulkCVUploadAdmin(admin.ModelAdmin):
     
     def has_change_permission(self, request, obj=None):
         return False
-    
+
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(CandidateProfessionalLicenseVerification)
+class CandidateProfessionalLicenseVerificationAdmin(admin.ModelAdmin):
+    """Admin para verificación de cédula profesional (OCR + SEP/RNP)."""
+    list_display = ['document', 'candidate', 'status', 'source_system', 'attempt_count', 'verified_at', 'updated_at']
+    list_filter = ['status', 'source_system']
+    search_fields = ['candidate__first_name', 'candidate__last_name', 'document__original_filename']
+    readonly_fields = ['created_at', 'updated_at', 'last_attempt_at', 'verified_at']
+    ordering = ['-created_at']
+
+
+@admin.register(ExternalCandidate)
+class ExternalCandidateAdmin(admin.ModelAdmin):
+    """Admin para candidatos de talento externo (PDL)."""
+    list_display = ['full_name', 'job_title', 'company', 'profile', 'match_score', 'status', 'found_at']
+    list_filter = ['status', 'source']
+    search_fields = ['full_name', 'job_title', 'company']
+    readonly_fields = ['found_at']
+    ordering = ['-match_score', '-found_at']
+
+
+@admin.register(ExternalCandidateSearch)
+class ExternalCandidateSearchAdmin(admin.ModelAdmin):
+    """Admin para el historial de búsquedas de talento externo."""
+    list_display = ['profile', 'status', 'results_count', 'credits_used', 'requested_by', 'created_at', 'completed_at']
+    list_filter = ['status']
+    readonly_fields = ['created_at', 'completed_at', 'task_id']
+    ordering = ['-created_at']

@@ -11,10 +11,15 @@ urlpatterns = [
     path('create/', views.backup_create, name='backup-create'),
     path('stats/', views.backup_stats, name='backup-stats'),
     path('restore/', views.backup_restore, name='backup-restore'),
-    path('<int:pk>/', views.backup_detail, name='backup-detail'),
-    path('<int:pk>/download/', views.backup_download, name='backup-download'),
-    path('<int:pk>/verify/', views.backup_verify, name='backup-verify'),
-    path('<int:pk>/delete/', views.backup_delete, name='backup-delete'),
-    path('<int:pk>/export/excel/', views.backup_export_excel, name='backup-export-excel'),
-    path('<int:pk>/export/pdf/', views.backup_export_pdf, name='backup-export-pdf'),
+
+    # Restauración de emergencia (sin registros BackupLog)
+    path('emergency/files/', views.backup_available_files, name='backup-emergency-files'),
+    path('emergency/restore/', views.backup_emergency_restore, name='backup-emergency-restore'),
+
+    path('<str:pk>/', views.backup_detail, name='backup-detail'),
+    path('<str:pk>/download/', views.backup_download, name='backup-download'),
+    path('<str:pk>/verify/', views.backup_verify, name='backup-verify'),
+    path('<str:pk>/delete/', views.backup_delete, name='backup-delete'),
+    path('<str:pk>/export/excel/', views.backup_export_excel, name='backup-export-excel'),
+    path('<str:pk>/export/pdf/', views.backup_export_pdf, name='backup-export-pdf'),
 ]

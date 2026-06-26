@@ -248,9 +248,9 @@ class GenerateDocumentRequestSerializer(serializers.Serializer):
     """
     title = serializers.CharField(max_length=200)
     description = serializers.CharField(required=False, allow_blank=True)
-    template_id = serializers.IntegerField(required=False, allow_null=True)
-    profile_id = serializers.IntegerField(required=False, allow_null=True)
-    candidate_id = serializers.IntegerField(required=False, allow_null=True)
+    template_id = serializers.CharField(required=False, allow_null=True)
+    profile_id = serializers.CharField(required=False, allow_null=True)
+    candidate_id = serializers.CharField(required=False, allow_null=True)
     custom_data = serializers.JSONField(required=False)
     async_generation = serializers.BooleanField(default=True)
     
@@ -362,13 +362,13 @@ class BulkGenerateDocumentsSerializer(serializers.Serializer):
     """
     Serializer para generación masiva de documentos
     """
-    template_id = serializers.IntegerField()
+    template_id = serializers.CharField()
     profile_ids = serializers.ListField(
-        child=serializers.IntegerField(),
+        child=serializers.CharField(),
         required=False
     )
     candidate_ids = serializers.ListField(
-        child=serializers.IntegerField(),
+        child=serializers.CharField(),
         required=False
     )
     

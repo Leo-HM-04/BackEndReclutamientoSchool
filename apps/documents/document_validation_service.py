@@ -583,6 +583,7 @@ class DocumentValidationService:
         
         # 3. Verificar campos adicionales con regex
         additional_checks = rules.get("additional_checks", [])
+        detected_checks: set = set()
         for check in additional_checks:
             pattern = self.compiled_patterns.get(check)
             if pattern:
@@ -592,6 +593,7 @@ class DocumentValidationService:
                     value = match.group()
                     masked_value = self._mask_value(check, value)
                     masked_fields[check] = masked_value
+                    detected_checks.add(check)
                     flags_detected.append(DetectedField(
                         field_name=check.upper(),
                         detected=True,
@@ -656,7 +658,19 @@ class DocumentValidationService:
             # Intentar detectar qué tipo de documento podría ser
             probable_type = self._detect_probable_type(text_upper)
             next_actions = ["retry", "force_upload"] if self.config.get("allow_force_upload") else ["retry"]
-        
+
+        # Aprobación directa por señal definitiva:
+        # Si la regla define "approve_if_detected" y se detectó alguno de esos
+        # campos (p.ej. el número de cédula profesional), el documento se
+        # considera correcto aunque no haya alcanzado el umbral por señales de
+        # texto. Útil para cédulas electrónicas que muestran solo el número.
+        approve_if_detected = rules.get("approve_if_detected", [])
+        if status != ValidationStatus.APPROVED and any(c in detected_checks for c in approve_if_detected):
+            status = ValidationStatus.APPROVED
+            match_score = max(match_score, min_approved)
+            user_message = USER_MESSAGES.get("approved", {})
+            next_actions = ["continue"]
+
         return ValidationResult(
             status=status,
             legibility_score=0,  # Se llena después

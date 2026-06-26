@@ -69,7 +69,6 @@ class BackupLog(models.Model):
         indexes = [
             models.Index(fields=['backup_type', 'started_at'], name='idx_backup_type_date'),
             models.Index(fields=['status'], name='idx_backup_status'),
-            models.Index(fields=['executed_by'], name='idx_backup_user'),
         ]
 
     def __str__(self):

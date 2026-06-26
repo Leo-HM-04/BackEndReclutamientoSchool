@@ -8,7 +8,7 @@ class DocumentsConfig(AppConfig):
     """
     Configuración para la app de Documents
     """
-    default_auto_field = 'django.db.models.BigAutoField'
+    default_auto_field = 'django_mongodb_backend.fields.ObjectIdAutoField'
     name = 'apps.documents'
     verbose_name = 'Gestión de Documentos'
     

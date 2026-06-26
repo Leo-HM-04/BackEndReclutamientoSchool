@@ -2,6 +2,20 @@
 """Django's command-line utility for administrative tasks."""
 import os
 import sys
+import warnings
+
+# Silenciar el RequestsDependencyWarning que aparece cuando urllib3 /
+# chardet / charset_normalizer instalados son más nuevos que la versión
+# de `requests` que tenemos pinneada. No afecta la funcionalidad.
+warnings.filterwarnings(
+    'ignore',
+    message=r"urllib3 \(.*\) or chardet.*charset_normalizer.*doesn't match a supported version",
+)
+try:
+    from requests.exceptions import RequestsDependencyWarning  # type: ignore
+    warnings.simplefilter('ignore', RequestsDependencyWarning)
+except Exception:  # pragma: no cover
+    pass
 
 
 def main():

@@ -508,8 +508,202 @@ def generate_profile_task(self, generation_id, client_name='', create_profile=Fa
         generation.error_message = str(e)
         generation.processing_time = time.time() - start_time
         generation.save()
-        
+
         if self.request.retries < self.max_retries:
             raise self.retry(exc=e, countdown=60)
-        
+
         return {'status': 'failed', 'generation_id': generation.id, 'error': str(e)}
+
+
+@shared_task(bind=True, max_retries=2)
+def analyze_meeting_transcription_task(self, meeting_id):
+    """
+    Tarea asíncrona para analizar la transcripción de una entrevista con Gemini AI.
+
+    Flujo completo:
+    1. Carga la reunión y verifica que tenga teams_meeting_id
+    2. Si no hay transcripción en BD → la descarga desde Teams Graph API
+    3. Envía transcripción a Gemini 2.5 Flash para análisis
+    4. Guarda resultado en Meeting.ai_analysis_result + Meeting.ai_analysis_status
+    5. Crea un InterviewFeedback marcado como generado por IA
+
+    Esta tarea se ejecuta tras marcar una reunión como completada.
+    Teams puede tardar 5-15 minutos en procesar el transcript; si no está listo,
+    reintenta hasta 2 veces con 10 min de espera entre intentos.
+    """
+    from apps.meetings.models import Meeting, InterviewFeedback
+
+    try:
+        # MongoDB no soporta prefetch_related() sobre M2M (interviewers);
+        # se accede de forma perezosa donde se necesite.
+        meeting = Meeting.objects.select_related(
+            'profile',
+            'candidate_profile__candidate',
+            'created_by',
+        ).get(pk=meeting_id)
+    except Meeting.DoesNotExist:
+        logger.error('analyze_meeting_transcription_task: meeting %s no existe', meeting_id)
+        return {'status': 'failed', 'error': 'Reunión no encontrada'}
+
+    # Marcar como procesando
+    meeting.ai_analysis_status = Meeting.AI_STATUS_PROCESSING
+    meeting.save(update_fields=['ai_analysis_status'])
+
+    # ── Paso 1: Obtener transcripción ────────────────────────────────────────
+    transcript = meeting.transcription  # Puede ya estar guardada
+
+    if not transcript and meeting.teams_meeting_id:
+        logger.info(
+            'Meeting %s: sin transcripción local, descargando desde Teams...', meeting_id
+        )
+        try:
+            from apps.meetings.teams_service import fetch_meeting_transcript, teams_is_configured
+            if teams_is_configured():
+                transcript = fetch_meeting_transcript(meeting.teams_meeting_id)
+                if transcript:
+                    meeting.transcription = transcript
+                    meeting.save(update_fields=['transcription'])
+                    logger.info(
+                        'Meeting %s: transcripción descargada (%d caracteres)',
+                        meeting_id, len(transcript)
+                    )
+                else:
+                    logger.info(
+                        'Meeting %s: Teams aún no tiene la transcripción lista. '
+                        'Reintentando en 10 minutos...', meeting_id
+                    )
+                    # Reintentar: Teams puede tardar hasta 15 min en procesar
+                    meeting.ai_analysis_status = Meeting.AI_STATUS_PENDING
+                    meeting.save(update_fields=['ai_analysis_status'])
+                    raise self.retry(countdown=600)  # 10 minutos
+            else:
+                logger.info('Meeting %s: Teams no configurado, omitiendo fetch de transcript', meeting_id)
+        except Exception as exc:
+            if 'Retry' in type(exc).__name__:
+                raise
+            logger.warning('Meeting %s: error al descargar transcript: %s', meeting_id, exc)
+
+    if not transcript or len(transcript.strip()) < 100:
+        logger.info(
+            'Meeting %s: sin transcripción disponible (longitud: %d). '
+            'Marcando como omitido.',
+            meeting_id, len(transcript or '')
+        )
+        meeting.ai_analysis_status = Meeting.AI_STATUS_SKIPPED
+        meeting.save(update_fields=['ai_analysis_status'])
+        return {'status': 'skipped', 'meeting_id': meeting_id, 'reason': 'Sin transcripción'}
+
+    # ── Paso 2: Obtener contexto de la reunión ───────────────────────────────
+    job_title = ''
+    if meeting.profile_id:
+        job_title = meeting.profile.position_title
+    elif meeting.candidate_profile_id and meeting.candidate_profile.profile_id:
+        job_title = meeting.candidate_profile.profile.position_title
+
+    candidate_name = meeting.get_candidate_display()
+
+    # ── Paso 3: Analizar con Gemini ──────────────────────────────────────────
+    logger.info(
+        'Meeting %s: analizando transcripción con Gemini (candidato: %s, puesto: %s)',
+        meeting_id, candidate_name, job_title
+    )
+
+    from .gemini_service import analyze_interview_transcript
+    result = analyze_interview_transcript(
+        transcript=transcript,
+        job_title=job_title,
+        candidate_name=candidate_name,
+        interview_type=meeting.interview_type,
+    )
+
+    if not result.get('success'):
+        error_msg = result.get('error', 'Error desconocido en Gemini')
+        logger.error('Meeting %s: Gemini falló: %s', meeting_id, error_msg)
+        meeting.ai_analysis_status = Meeting.AI_STATUS_FAILED
+        meeting.ai_analysis_result = {'error': error_msg}
+        meeting.save(update_fields=['ai_analysis_status', 'ai_analysis_result'])
+        return {'status': 'failed', 'meeting_id': meeting_id, 'error': error_msg}
+
+    # ── Paso 4: Guardar resultado en la reunión ──────────────────────────────
+    meeting.ai_analysis_status = Meeting.AI_STATUS_COMPLETED
+    meeting.ai_analysis_result = result
+    meeting.save(update_fields=['ai_analysis_status', 'ai_analysis_result'])
+
+    logger.info(
+        'Meeting %s: análisis completado — rating: %s/10, recomendación: %s, '
+        'confianza: %s%%',
+        meeting_id,
+        result.get('overall_rating'),
+        result.get('recommendation'),
+        result.get('confidence'),
+    )
+
+    # ── Paso 5: Crear InterviewFeedback generado por IA ─────────────────────
+    # Usar el primer entrevistador o el creador de la reunión como "autor" del feedback
+    ai_author = meeting.interviewers.filter(is_active=True).first() or meeting.created_by
+
+    if ai_author:
+        # Solo crear si no existe ya un feedback de este "autor" para esta reunión
+        feedback, created = InterviewFeedback.objects.get_or_create(
+            meeting=meeting,
+            interviewer=ai_author,
+            defaults={
+                'overall_rating': result.get('overall_rating', 5),
+                'technical_score': result.get('technical_score'),
+                'soft_skills_score': result.get('soft_skills_score'),
+                'communication_score': result.get('communication_score'),
+                'recommendation': result.get('recommendation', 'hold'),
+                'strengths': result.get('strengths', ''),
+                'weaknesses': result.get('weaknesses', ''),
+                'notes': _build_ai_notes(result),
+                'is_ai_generated': True,
+            }
+        )
+        if created:
+            logger.info(
+                'Meeting %s: InterviewFeedback IA creado (id=%s)',
+                meeting_id, feedback.id
+            )
+        else:
+            logger.info(
+                'Meeting %s: ya existía feedback de %s, no se sobreescribió',
+                meeting_id, ai_author
+            )
+    else:
+        logger.warning('Meeting %s: no hay autor disponible para crear InterviewFeedback IA', meeting_id)
+
+    return {
+        'status': 'completed',
+        'meeting_id': meeting_id,
+        'overall_rating': result.get('overall_rating'),
+        'recommendation': result.get('recommendation'),
+        'confidence': result.get('confidence'),
+    }
+
+
+def _build_ai_notes(result: dict) -> str:
+    """
+    Construye el texto de 'notes' del feedback combinando el análisis de Gemini
+    con los campos adicionales (key_topics, red_flags, etc.).
+    """
+    parts = []
+
+    if result.get('notes'):
+        parts.append(result['notes'])
+
+    key_topics = result.get('key_topics', [])
+    if key_topics:
+        parts.append('\n\n📌 TEMAS CLAVE DISCUTIDOS:\n• ' + '\n• '.join(key_topics))
+
+    candidate_questions = result.get('candidate_questions', [])
+    if candidate_questions:
+        parts.append('\n\n❓ PREGUNTAS DEL CANDIDATO:\n• ' + '\n• '.join(candidate_questions))
+
+    red_flags = result.get('red_flags', [])
+    if red_flags:
+        parts.append('\n\n⚠️ SEÑALES DE ALERTA:\n• ' + '\n• '.join(red_flags))
+
+    confidence = result.get('confidence', 0)
+    parts.append(f'\n\n[Análisis generado automáticamente por Gemini AI — confianza: {confidence}%]')
+
+    return ''.join(parts)

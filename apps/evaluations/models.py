@@ -374,7 +374,6 @@ class CandidateEvaluation(models.Model):
         indexes = [
             models.Index(fields=['status', 'assigned_at']),
             models.Index(fields=['candidate', 'status']),
-            models.Index(fields=['template']),
         ]
         unique_together = [['candidate', 'template', 'assigned_at']]
     
