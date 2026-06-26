@@ -17,10 +17,11 @@ from rest_framework.response import Response
 
 from sklearn.linear_model import LinearRegression, Ridge, Lasso
 from sklearn.tree import DecisionTreeClassifier, export_text
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, cross_val_score, GridSearchCV
 from sklearn.metrics import (
     r2_score, mean_absolute_error, mean_squared_error,
     accuracy_score, confusion_matrix, classification_report,
+    precision_score, recall_score, f1_score,
 )
 from sklearn.preprocessing import LabelEncoder
 
@@ -161,8 +162,9 @@ def regression_analysis(request):
         y_pred = model.predict(X_test)
 
         r2 = r2_score(y_test, y_pred)
-        mae = mean_absolute_error(y_test, y_pred)
-        rmse = float(np.sqrt(mean_squared_error(y_test, y_pred)))
+        mae = mean_absolute_error(y_test, y_pred)              # Error Absoluto Medio
+        mse = mean_squared_error(y_test, y_pred)               # Error Cuadrático Medio
+        rmse = float(np.sqrt(mse))                             # Raíz del Error Cuadrático Medio
 
         coefs = {}
         for i, col in enumerate(feature_cols):
@@ -171,6 +173,7 @@ def regression_analysis(request):
         results[name] = {
             'r2': round(r2, 4),
             'mae': round(mae, 4),
+            'mse': round(float(mse), 4),
             'rmse': round(rmse, 4),
             'intercept': round(float(model.intercept_), 4),
             'coefficients': coefs,
@@ -179,6 +182,68 @@ def regression_analysis(request):
         if r2 > best_r2:
             best_r2 = r2
             best_model_name = name
+
+    # ════════════════════════════════════════════════════════════════
+    # OPTIMIZACIÓN DEL MODELO (Sesión 12 — optimización de hiperparámetros)
+    # Se busca el mejor valor de alpha (regularización) para Ridge y Lasso
+    # mediante validación cruzada, minimizando el Error Cuadrático Medio.
+    # Se reporta el "antes" (alpha base) vs "después" (alpha óptimo).
+    # ════════════════════════════════════════════════════════════════
+    optimization = {}
+    n_train = len(X_train)
+    cv_folds = max(2, min(5, n_train))          # nº de pliegues seguro para datasets pequeños
+    alpha_grid = [0.01, 0.1, 0.5, 1.0, 5.0, 10.0, 50.0]
+
+    for opt_name, Estimator, baseline_alpha in [
+        ('Ridge', Ridge, 1.0),
+        ('Lasso', Lasso, 0.5),
+    ]:
+        # Modelo base (sin optimizar)
+        base = Estimator(alpha=baseline_alpha).fit(X_train, y_train)
+        base_pred = base.predict(X_test)
+        base_mse = mean_squared_error(y_test, base_pred)
+        base_mae = mean_absolute_error(y_test, base_pred)
+
+        # Búsqueda del mejor alpha por validación cruzada (neg MSE)
+        best_alpha = baseline_alpha
+        best_cv_score = None
+        cv_curve = []
+        for a in alpha_grid:
+            try:
+                scores = cross_val_score(
+                    Estimator(alpha=a), X_train, y_train,
+                    cv=cv_folds, scoring='neg_mean_squared_error',
+                )
+                mean_score = float(scores.mean())
+            except Exception:
+                continue
+            cv_curve.append({'alpha': a, 'cv_mse': round(-mean_score, 4)})
+            if best_cv_score is None or mean_score > best_cv_score:
+                best_cv_score = mean_score
+                best_alpha = a
+
+        # Modelo optimizado
+        opt = Estimator(alpha=best_alpha).fit(X_train, y_train)
+        opt_pred = opt.predict(X_test)
+        opt_mse = mean_squared_error(y_test, opt_pred)
+        opt_mae = mean_absolute_error(y_test, opt_pred)
+
+        improvement = 0.0
+        if base_mse > 0:
+            improvement = round((base_mse - opt_mse) / base_mse * 100, 2)
+
+        optimization[opt_name] = {
+            'baseline_alpha': baseline_alpha,
+            'best_alpha': best_alpha,
+            'baseline_mse': round(float(base_mse), 4),
+            'optimized_mse': round(float(opt_mse), 4),
+            'baseline_mae': round(float(base_mae), 4),
+            'optimized_mae': round(float(opt_mae), 4),
+            'optimized_r2': round(float(r2_score(y_test, opt_pred)), 4),
+            'mse_improvement_pct': improvement,
+            'cv_folds': cv_folds,
+            'cv_curve': cv_curve,
+        }
 
     # ── Predicciones del mejor modelo para gráfica ──
     best_model = models[best_model_name]
@@ -200,6 +265,7 @@ def regression_analysis(request):
         'feature_names': feature_cols,
         'models': results,
         'best_model': best_model_name,
+        'optimization': optimization,
         'predictions': scatter_data,
     })
 
@@ -304,8 +370,11 @@ def decision_tree_analysis(request):
 
     y_pred = dt.predict(X_test)
 
-    # ── Métricas (accuracy como en clase) ──
+    # ── Métricas de clasificación (Sesión 12: precisión y derivadas) ──
     accuracy = accuracy_score(y_test, y_pred)
+    precision = precision_score(y_test, y_pred, zero_division=0)
+    recall = recall_score(y_test, y_pred, zero_division=0)
+    f1 = f1_score(y_test, y_pred, zero_division=0)
     cm = confusion_matrix(y_test, y_pred, labels=[0, 1])
 
     # ── Feature importances ──
@@ -320,6 +389,43 @@ def decision_tree_analysis(request):
         feature_names=feature_cols,
         max_depth=4,
     )
+
+    # ════════════════════════════════════════════════════════════════
+    # OPTIMIZACIÓN DEL MODELO (Sesión 12 — optimización de hiperparámetros)
+    # Se busca la mejor profundidad (max_depth) y min_samples_split del árbol
+    # mediante validación cruzada, maximizando la exactitud (accuracy).
+    # Se reporta el "antes" (max_depth=4) vs "después" (mejor configuración).
+    # ════════════════════════════════════════════════════════════════
+    n_train = len(X_train)
+    cv_folds = max(2, min(5, n_train))
+    optimization = {
+        'baseline_max_depth': 4,
+        'baseline_accuracy': round(float(accuracy), 4),
+    }
+    try:
+        param_grid = {
+            'max_depth': [2, 3, 4, 5, 6, None],
+            'min_samples_split': [2, 3, 4],
+        }
+        grid = GridSearchCV(
+            DecisionTreeClassifier(random_state=42),
+            param_grid, cv=cv_folds, scoring='accuracy',
+        )
+        grid.fit(X_train, y_train)
+        best_dt = grid.best_estimator_
+        opt_pred = best_dt.predict(X_test)
+        optimization.update({
+            'best_max_depth': grid.best_params_.get('max_depth'),
+            'best_min_samples_split': grid.best_params_.get('min_samples_split'),
+            'optimized_accuracy': round(float(accuracy_score(y_test, opt_pred)), 4),
+            'optimized_precision': round(float(precision_score(y_test, opt_pred, zero_division=0)), 4),
+            'optimized_recall': round(float(recall_score(y_test, opt_pred, zero_division=0)), 4),
+            'optimized_f1': round(float(f1_score(y_test, opt_pred, zero_division=0)), 4),
+            'cv_folds': cv_folds,
+            'cv_best_score': round(float(grid.best_score_), 4),
+        })
+    except Exception as exc:
+        optimization['error'] = f'No fue posible optimizar con los datos disponibles: {exc}'
 
     # ── Predicciones para visualización ──
     y_pred_all = dt.predict(X)
@@ -347,6 +453,10 @@ def decision_tree_analysis(request):
         'test_size': len(X_test),
         'feature_names': feature_cols,
         'accuracy': round(accuracy, 4),
+        'precision': round(float(precision), 4),
+        'recall': round(float(recall), 4),
+        'f1_score': round(float(f1), 4),
+        'optimization': optimization,
         'confusion_matrix': {
             'true_negative': int(cm[0][0]) if cm.shape[0] > 0 else 0,
             'false_positive': int(cm[0][1]) if cm.shape[0] > 0 and cm.shape[1] > 1 else 0,
